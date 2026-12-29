@@ -61,10 +61,10 @@ class PeakCutHandler(BaseHTTPRequestHandler):
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; "
-            f"img-src 'self' data:; connect-src 'self'{supabase_connect_sources()}; font-src 'self'; "
+            f"img-src 'self' data:; connect-src 'self'{supabase_connect_sources()} stun:; font-src 'self'; "
             "media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         )
-        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
         for name, value in extra_headers or ():
             self.send_header(name, value)
         self.end_headers()

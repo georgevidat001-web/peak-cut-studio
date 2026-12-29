@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Create watermarked browser video exports, share public or private edits, follow creators, and connect through message requests." />
     <meta name="theme-color" content="#f8f8fb" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co stun:; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Peak Cut" />
     <title>Peak Cut Studio — Create and share video</title>
@@ -69,6 +69,16 @@
             <span id="account-username"></span>
           </div>
           <button class="quiet-button" id="sign-out-button" type="button">Sign out</button>
+          <details class="creator-analytics" id="creator-analytics">
+            <summary>Creator insights</summary>
+            <p class="field-help">Views count signed-in viewers once per day. Viewer names appear only when that viewer opts in.</p>
+            <div class="analytics-summary" id="analytics-summary"></div>
+            <label class="viewer-history-option">
+              <input id="reveal-view-history" type="checkbox" />
+              Let creators see my name in their viewer lists
+            </label>
+            <div class="analytics-viewers" id="analytics-viewers"></div>
+          </details>
         </div>
         <p class="auth-status" id="auth-status" role="status" aria-live="polite"></p>
       </section>
@@ -123,9 +133,62 @@
         <div class="community-heading">
           <p class="eyebrow">PEAK CUT COMMUNITY</p>
           <h1 id="discover-heading">Discover creators.</h1>
-          <p>Watch and download public edits, follow creators, and share your own work.</p>
+          <p>Watch and download public edits, follow creators, and share your own work. Peak Cut does not request device GPS; check uploaded videos for embedded location metadata before posting publicly.</p>
         </div>
         <p class="backend-status" id="backend-status" role="status" aria-live="polite">Community accounts are not connected yet.</p>
+        <div class="creator-search" id="creator-search-form" role="search">
+          <label for="creator-search-input">Find a creator by username</label>
+          <div class="creator-search-row">
+            <input id="creator-search-input" name="username" type="search" maxlength="24" autocomplete="off" placeholder="Search usernames" />
+            <button class="primary-button" id="creator-search-submit" type="button">Search</button>
+          </div>
+          <p class="feed-status" id="creator-search-status" role="status" aria-live="polite"></p>
+          <div class="creator-search-results" id="creator-search-results"></div>
+        </div>
+        <section class="live-section" aria-labelledby="live-heading">
+          <div class="live-heading">
+            <div>
+              <p class="eyebrow">LIVE COMMUNITY</p>
+              <h2 id="live-heading">Live now</h2>
+              <p>Signed-in creators can broadcast using a peer-to-peer connection. Reliable group streaming requires a configured media relay.</p>
+            </div>
+            <form class="live-start-form" id="live-start-form" hidden>
+              <label for="live-title">Stream title</label>
+              <div class="live-start-row">
+                <input id="live-title" name="title" type="text" maxlength="100" placeholder="What are you sharing?" required />
+                <button class="primary-button" id="start-live-button" type="submit">Go live</button>
+              </div>
+            </form>
+          </div>
+          <label class="live-privacy-option">
+            <input id="live-privacy-consent" type="checkbox" />
+            I understand other participants may learn my network address through this direct connection.
+          </label>
+          <p class="live-status" id="live-status" role="status" aria-live="polite"></p>
+          <div class="live-stage" id="live-stage" hidden>
+            <section class="live-host-panel" id="live-host-panel" aria-label="Your live broadcast" hidden>
+              <video id="host-live-preview" autoplay muted playsinline aria-label="Your camera preview"></video>
+              <div class="live-panel-footer">
+                <div>
+                  <strong>You are live</strong>
+                  <span id="host-live-title"></span>
+                </div>
+                <button class="quiet-button" id="end-live-button" type="button">End live</button>
+              </div>
+            </section>
+            <section class="live-viewer-panel" id="live-viewer-panel" aria-label="Live broadcast" hidden>
+              <video id="viewer-live-video" autoplay playsinline controls aria-label="Live video"></video>
+              <div class="live-panel-footer">
+                <div>
+                  <strong id="viewer-live-title"></strong>
+                  <span id="viewer-live-creator"></span>
+                </div>
+                <button class="quiet-button" id="leave-live-button" type="button">Leave stream</button>
+              </div>
+            </section>
+          </div>
+          <div class="live-room-grid" id="live-room-list"></div>
+        </section>
         <div class="community-layout">
           <aside class="post-card">
             <h2>Post your work</h2>
@@ -137,7 +200,7 @@
               <textarea id="post-caption" name="caption" rows="3" maxlength="1000"></textarea>
               <label for="post-video">Video file</label>
               <input id="post-video" name="video" type="file" accept="video/mp4,video/webm,.mp4,.webm" required />
-              <p class="field-help">MP4 or WebM, up to 100 MB.</p>
+              <p class="field-help">MP4 or WebM, up to 100 MB. Remove embedded location metadata before sharing publicly.</p>
               <label for="post-visibility">Who can watch?</label>
               <select id="post-visibility" name="visibility">
                 <option value="public">Public — anyone can watch</option>
@@ -200,6 +263,21 @@
               </form>
             </div>
           </section>
+
+          <dialog class="creator-profile-dialog" id="creator-profile-dialog" aria-labelledby="creator-profile-name">
+            <form method="dialog" class="profile-dialog-close">
+              <button class="quiet-button" type="submit" aria-label="Close creator profile">Close</button>
+            </form>
+            <p class="eyebrow">CREATOR PROFILE</p>
+            <h2 id="creator-profile-name"></h2>
+            <p id="creator-profile-username" class="creator-profile-username"></p>
+            <p id="creator-profile-bio" class="creator-profile-bio"></p>
+            <p id="creator-profile-stats" class="creator-profile-stats"></p>
+            <div class="creator-profile-actions">
+              <button class="quiet-button" id="creator-profile-follow" type="button" hidden>Follow</button>
+              <button class="quiet-button" id="creator-profile-message" type="button">Message</button>
+            </div>
+          </dialog>
         </div>
       </section>
 

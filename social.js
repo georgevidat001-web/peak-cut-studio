@@ -13,6 +13,20 @@ const state = {
   conversationLoadId: 0,
   blockedLoadId: 0,
   messageLoadId: 0,
+  activeCreatorProfile: null,
+  creatorSearchRequestId: 0,
+};
+const liveState = {
+  hostRoom: null,
+  hostStream: null,
+  hostChannel: null,
+  hostPeers: new Map(),
+  pendingHostIce: new Map(),
+  viewer: null,
+  heartbeatTimer: null,
+  roomRefreshTimer: null,
+  processedSignals: new Set(),
+  roomRequestId: 0,
 };
 
 const supabaseScript = {
@@ -91,6 +105,22 @@ function makeButton(label, className, action) {
   return button;
 }
 
+function addVerifiedBadge(element, profile) {
+  if (!profile?.is_verified) return;
+  const badge = document.createElement("span");
+  badge.className = "verified-badge";
+  badge.setAttribute("role", "img");
+  badge.setAttribute("aria-label", "Verified creator with more than 5,000 followers");
+  badge.title = "Verified creator · 5,001+ followers";
+  badge.textContent = "✓";
+  element.append(" ", badge);
+}
+
+function setCreatorLabel(element, label, profile) {
+  element.textContent = label;
+  addVerifiedBadge(element, profile);
+}
+
 async function closeActiveChannel() {
   if (!state.activeChannel || !state.client) return;
   const channel = state.activeChannel;
@@ -104,15 +134,19 @@ async function closeActiveChannel() {
   }
 }
 
-function setSignedOutUi() {
-  closeActiveChannel();
+async function setSignedOutUi() {
+  await stopLiveSession(true);
+  await closeActiveChannel();
   state.activeConversation = null;
   state.activeProfile = null;
+  state.activeCreatorProfile = null;
   state.user = null;
   state.profile = null;
   state.feedMode = "public";
   updateFeedButtons("public");
   $("#account-button").textContent = "Sign in";
+  $("#creator-profile-dialog").close();
+  $("#live-start-form").hidden = true;
   setAuthFormsEnabled(true);
   $("#auth-forms").hidden = false;
   $("#account-details").hidden = true;
@@ -130,11 +164,13 @@ function setSignedOutUi() {
   loadFeed("public");
   loadConversations();
   loadBlockedUsers();
+  loadLiveRooms();
 }
 
 async function setSignedInUi(user) {
   const accountChanged = state.user && state.user.id !== user.id;
   if (accountChanged) {
+    await stopLiveSession(true);
     await closeActiveChannel();
     state.activeConversation = null;
     state.activeProfile = null;
@@ -157,11 +193,11 @@ async function setSignedInUi(user) {
   $("#feed-following").disabled = true;
   $("#feed-own").hidden = true;
   $("#message-request-form").hidden = true;
-  $("#account-button").textContent = state.profile ? `@${state.profile.username}` : "My account";
+  $("#account-button").textContent = "My account";
 
   const { data: profile, error } = await state.client
     .from("profiles")
-    .select("id, username, display_name")
+    .select("id, username, display_name, is_verified")
     .eq("id", user.id)
     .maybeSingle();
   if (state.user?.id !== user.id) return;
@@ -170,6 +206,9 @@ async function setSignedInUi(user) {
     setStatus($("#auth-status"), `Signed in, but the profile could not be loaded: ${error.message}`, true);
     $("#account-name").textContent = user.email || "Account";
     $("#account-username").textContent = "";
+    $("#analytics-summary").replaceChildren();
+    $("#analytics-viewers").replaceChildren();
+    $("#reveal-view-history").checked = false;
     setStatus($("#backend-status"), "Signed in, but profile setup is incomplete. Check the Supabase profile trigger and migration.", true);
     return;
   }
@@ -185,13 +224,14 @@ async function setSignedInUi(user) {
   $("#feed-following").disabled = false;
   $("#feed-own").hidden = false;
   $("#message-request-form").hidden = false;
+  $("#live-start-form").hidden = false;
   $("#account-name").textContent = profile.display_name;
-  $("#account-username").textContent = `@${profile.username}`;
-  $("#account-button").textContent = `@${profile.username}`;
+  setCreatorLabel($("#account-username"), `@${profile.username}`, profile);
+  setCreatorLabel($("#account-button"), `@${profile.username}`, profile);
   setStatus($("#auth-status"), "");
   setStatus($("#backend-status"), `Signed in as @${profile.username}. Upload MP4 or WebM videos up to 100 MB.`);
   setStatus($("#message-status"), "Choose a creator username to send a message request.");
-  await Promise.all([loadFeed(state.feedMode), loadConversations(), loadBlockedUsers()]);
+  await Promise.all([loadFeed(state.feedMode), loadConversations(), loadBlockedUsers(), loadCreatorAnalytics(), loadLiveRooms()]);
 }
 
 function loadSupabaseSdk() {
@@ -277,7 +317,7 @@ async function loadFeed(mode = state.feedMode) {
 
     let query = state.client
       .from("videos")
-      .select("id, creator_id, title, caption, storage_path, visibility, created_at, creator:profiles!videos_creator_id_fkey(username, display_name), like_count:likes(count)")
+      .select("id, creator_id, title, caption, storage_path, visibility, created_at, creator:profiles!videos_creator_id_fkey(id, username, display_name, is_verified), like_count:likes(count)")
       .order("created_at", { ascending: false })
       .limit(30);
 
@@ -359,16 +399,8 @@ function createVideoCard(video, signedUrl, liked, following) {
   header.className = "video-card-header";
   const creatorInfo = document.createElement("div");
   const creator = video.creator || {};
-  const creatorLink = makeButton(`@${creator.username || "creator"}`, "creator-link", () => {
-    if (!state.user) {
-      toggleAccountPanel(true);
-      setStatus($("#auth-status"), "Sign in to message or follow a creator.");
-      return;
-    }
-    $("#recipient-username").value = creator.username || "";
-    setView("messages");
-    $("#recipient-username").focus();
-  });
+  const creatorLink = makeButton("", "creator-link", () => openCreatorProfile(creator));
+  setCreatorLabel(creatorLink, `@${creator.username || "creator"}`, creator);
   const title = document.createElement("h2");
   title.className = "video-card-title";
   title.textContent = video.title;
@@ -384,6 +416,13 @@ function createVideoCard(video, signedUrl, liked, following) {
   player.preload = "metadata";
   player.src = signedUrl;
   player.setAttribute("aria-label", `${video.title} by ${creator.display_name || creator.username || "creator"}`);
+  player.addEventListener("play", () => {
+    if (state.user && video.creator_id !== state.user.id) {
+      state.client.rpc("record_video_view", { _video_id: video.id }).then(({ error }) => {
+        if (error) console.error("The video view could not be recorded.", error);
+      }).catch((error) => console.error("The video view request failed.", error));
+    }
+  }, { once: true });
 
   const actions = document.createElement("div");
   actions.className = "video-card-actions";
@@ -438,7 +477,7 @@ function createVideoCard(video, signedUrl, liked, following) {
     }));
   }
 
-  if (video.visibility === "public")   if (video.visibility === "public") {
+  if (video.visibility === "public") {
     actions.append(makeButton("Download", "quiet-button", (event) => downloadVideo(video, event.currentTarget)));
     actions.append(makeButton("Share", "quiet-button", () => shareVideo(video)));
   }
@@ -532,6 +571,721 @@ function updateFeedButtons(mode) {
   });
 }
 
+function addAnalyticsStat(container, label, value) {
+  const stat = document.createElement("div");
+  stat.className = "analytics-stat";
+  const number = document.createElement("strong");
+  number.textContent = Number(value || 0).toLocaleString();
+  stat.append(number, document.createTextNode(label));
+  container.append(stat);
+}
+
+function appendViewerList(container, title, viewers) {
+  const section = document.createElement("section");
+  section.className = "analytics-video-viewers";
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  section.append(heading);
+  if (!viewers.length) {
+    const empty = document.createElement("p");
+    empty.className = "field-help";
+    empty.textContent = "No viewers have opted in to show their names.";
+    section.append(empty);
+  } else {
+    const list = document.createElement("ul");
+    viewers.forEach((viewer) => {
+      const item = document.createElement("li");
+      item.textContent = `@${viewer.username} · ${Number(viewer.views).toLocaleString()} views`;
+      list.append(item);
+    });
+    section.append(list);
+  }
+  container.append(section);
+}
+
+async function loadCreatorAnalytics() {
+  if (!state.user || !state.client) return;
+  const userId = state.user.id;
+  const summary = $("#analytics-summary");
+  const viewers = $("#analytics-viewers");
+  summary.replaceChildren(makeEmptyState("Loading creator insights..."));
+  viewers.replaceChildren();
+
+  try {
+    const [analyticsResult, privacyResult] = await Promise.all([
+      state.client.rpc("get_creator_analytics", { _creator_id: userId }),
+      state.client.from("viewer_privacy_settings").select("reveal_view_history").eq("user_id", userId).maybeSingle(),
+    ]);
+    if (analyticsResult.error) throw analyticsResult.error;
+    if (privacyResult.error) throw privacyResult.error;
+    if (state.user?.id !== userId) return;
+
+    const analytics = analyticsResult.data || {};
+    summary.replaceChildren();
+    addAnalyticsStat(summary, "Followers", analytics.followers);
+    addAnalyticsStat(summary, "Profile views", analytics.profile_views);
+    addAnalyticsStat(summary, "Video views", analytics.video_views);
+
+    $("#reveal-view-history").checked = Boolean(privacyResult.data?.reveal_view_history);
+    viewers.replaceChildren();
+    appendViewerList(viewers, "Profile viewers", analytics.profile_viewers || []);
+    (analytics.videos || []).forEach((video) => {
+      appendViewerList(viewers, `${video.title || "Untitled video"} · ${Number(video.views || 0).toLocaleString()} views`, video.viewers || []);
+    });
+  } catch (error) {
+    if (state.user?.id !== userId) return;
+    console.error("Creator insights could not be loaded.", error);
+    summary.replaceChildren(makeEmptyState(`Creator insights are unavailable: ${error.message}`));
+    viewers.replaceChildren();
+  }
+}
+
+async function searchCreators(event) {
+  event.preventDefault();
+  const search = $("#creator-search-input").value.trim().replace(/^@/, "").toLowerCase();
+  const results = $("#creator-search-results");
+  const status = $("#creator-search-status");
+  const requestId = ++state.creatorSearchRequestId;
+  results.replaceChildren();
+
+  if (!search) {
+    setStatus(status, "Enter a username to search.");
+    return;
+  }
+  if (!/^[a-z0-9_]{1,24}$/.test(search)) {
+    setStatus(status, "Use only letters, numbers, and underscores in a username.", true);
+    return;
+  }
+  if (!state.client) {
+    setStatus(status, "Creator search is unavailable until Supabase is configured.", true);
+    return;
+  }
+
+  setStatus(status, "Searching creators...");
+  try {
+    const pattern = search.replace(/[\\%_]/g, "\\$&");
+    const { data: profiles, error } = await state.client.from("profiles")
+      .select("id, username, display_name, is_verified")
+      .ilike("username", `%${pattern}%`)
+      .order("username", { ascending: true })
+      .limit(20);
+    if (error) throw error;
+    if (requestId !== state.creatorSearchRequestId) return;
+    if (!profiles.length) {
+      setStatus(status, "No creators found for that username.");
+      return;
+    }
+
+    profiles.forEach((profile) => {
+      const card = document.createElement("article");
+      card.className = "creator-search-result";
+      const name = document.createElement("strong");
+      name.textContent = profile.display_name;
+      const username = document.createElement("span");
+      setCreatorLabel(username, `@${profile.username}`, profile);
+      const viewButton = makeButton("View profile", "quiet-button", () => openCreatorProfile(profile));
+      card.append(name, username, viewButton);
+      results.append(card);
+    });
+    setStatus(status, `${profiles.length} creator${profiles.length === 1 ? "" : "s"} found.`);
+  } catch (error) {
+    if (requestId !== state.creatorSearchRequestId) return;
+    console.error("Creator search failed.", error);
+    setStatus(status, `Could not search creators: ${error.message}`, true);
+  }
+}
+
+async function openCreatorProfile(summaryProfile) {
+  if (!summaryProfile?.id || !state.client) return;
+  try {
+    const { data: profile, error } = await state.client
+      .from("profiles")
+      .select("id, username, display_name, bio, is_verified")
+      .eq("id", summaryProfile.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!profile) throw new Error("This creator profile is no longer available.");
+
+    const [followersResult, videosResult, followResult] = await Promise.all([
+      state.client.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", profile.id),
+      state.client.from("videos").select("id", { count: "exact", head: true }).eq("creator_id", profile.id).eq("visibility", "public"),
+      state.user && state.user.id !== profile.id
+        ? state.client.from("follows").select("follower_id").eq("follower_id", state.user.id).eq("following_id", profile.id).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+    if (followersResult.error) throw followersResult.error;
+    if (videosResult.error) throw videosResult.error;
+    if (followResult.error) throw followResult.error;
+
+    state.activeCreatorProfile = profile;
+    $("#creator-profile-name").textContent = profile.display_name;
+    setCreatorLabel($("#creator-profile-username"), `@${profile.username}`, profile);
+    $("#creator-profile-bio").textContent = profile.bio || "This creator has not added a bio yet.";
+    $("#creator-profile-stats").textContent =
+      `${Number(followersResult.count || 0).toLocaleString()} followers · ${Number(videosResult.count || 0).toLocaleString()} public videos`;
+
+    const followButton = $("#creator-profile-follow");
+    followButton.hidden = !state.user || state.user.id === profile.id;
+    followButton.textContent = followResult.data ? "Following" : "Follow";
+    $("#creator-profile-message").hidden = state.user?.id === profile.id;
+
+    if (state.user && state.user.id !== profile.id) {
+      const { error: viewError } = await state.client.rpc("record_profile_view", { _profile_id: profile.id });
+      if (viewError) console.error("The profile view could not be recorded.", viewError);
+    }
+
+    const dialog = $("#creator-profile-dialog");
+    if (!dialog.open) dialog.showModal();
+  } catch (error) {
+    console.error("The creator profile could not be opened.", error);
+    setStatus($("#feed-status"), `Could not open creator profile: ${error.message}`, true);
+  }
+}
+
+async function toggleCreatorFollow() {
+  const profile = state.activeCreatorProfile;
+  const viewer = state.user;
+  if (!profile || !viewer || viewer.id === profile.id) return;
+  const button = $("#creator-profile-follow");
+  button.disabled = true;
+  try {
+    const { data: existing, error: findError } = await state.client
+      .from("follows")
+      .select("follower_id")
+      .eq("follower_id", viewer.id)
+      .eq("following_id", profile.id)
+      .maybeSingle();
+    if (findError) throw findError;
+    const result = existing
+      ? await state.client.from("follows").delete().eq("follower_id", viewer.id).eq("following_id", profile.id)
+      : await state.client.from("follows").insert({ follower_id: viewer.id, following_id: profile.id });
+    if (result.error) throw result.error;
+    await Promise.all([openCreatorProfile(profile), loadFeed(state.feedMode)]);
+  } catch (error) {
+    console.error("The creator follow could not be updated.", error);
+    setStatus($("#feed-status"), `Could not update follow: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveViewerPrivacySetting(event) {
+  if (!state.user || !state.client) return;
+  const checkbox = event.currentTarget;
+  const userId = state.user.id;
+  checkbox.disabled = true;
+  try {
+    const { error } = await state.client.from("viewer_privacy_settings").upsert({
+      user_id: userId,
+      reveal_view_history: checkbox.checked,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) throw error;
+  } catch (error) {
+    console.error("The viewer privacy setting could not be saved.", error);
+    checkbox.checked = !checkbox.checked;
+    setStatus($("#auth-status"), `Could not update viewer privacy: ${error.message}`, true);
+  } finally {
+    checkbox.disabled = false;
+  }
+}
+
+function requireLiveConsent() {
+  if ($("#live-privacy-consent").checked) return true;
+  setStatus($("#live-status"), "Review and accept the peer-to-peer network privacy notice before going live or joining.");
+  return false;
+}
+
+async function closeStaleHostRooms(userId) {
+  const staleBefore = new Date(Date.now() - 75_000).toISOString();
+  const { data: staleRooms, error } = await state.client.from("live_rooms")
+    .update({ status: "ended", ended_at: new Date().toISOString() })
+    .eq("host_id", userId)
+    .eq("status", "live")
+    .lt("last_heartbeat_at", staleBefore)
+    .select("id");
+  if (error) throw error;
+  const roomIds = (staleRooms || []).map((room) => room.id);
+  if (!roomIds.length) return;
+  const [viewersResult, signalsResult] = await Promise.all([
+    state.client.from("live_viewers").delete().in("room_id", roomIds),
+    state.client.from("live_signals").delete().in("room_id", roomIds),
+  ]);
+  if (viewersResult.error) throw viewersResult.error;
+  if (signalsResult.error) throw signalsResult.error;
+}
+
+async function loadLiveRooms() {
+  const list = $("#live-room-list");
+  if (!state.client) {
+    list.replaceChildren(makeEmptyState("Connect the community backend to see live rooms."));
+    return;
+  }
+  const requestId = ++liveState.roomRequestId;
+  try {
+    const { data: rooms, error } = await state.client
+      .from("live_rooms")
+      .select("id, host_id, title, started_at, last_heartbeat_at")
+      .eq("status", "live")
+      .order("started_at", { ascending: false })
+      .limit(50);
+    if (error) throw error;
+    if (requestId !== liveState.roomRequestId) return;
+    const hostIds = [...new Set(rooms.map((room) => room.host_id))];
+    const { data: profiles, error: profilesError } = hostIds.length
+      ? await state.client.from("profiles").select("id, username, display_name, is_verified").in("id", hostIds)
+      : { data: [], error: null };
+    if (profilesError) throw profilesError;
+    if (requestId !== liveState.roomRequestId) return;
+
+    const profileMap = new Map(profiles.map((profile) => [profile.id, profile]));
+    list.replaceChildren();
+    const visibleRooms = rooms.filter((room) =>
+      new Date(room.last_heartbeat_at).getTime() > Date.now() - 75_000);
+    if (!visibleRooms.length) {
+      list.append(makeEmptyState("No one is live right now. Start a broadcast and invite your community."));
+      return;
+    }
+
+    visibleRooms.forEach((room) => {
+      const card = document.createElement("article");
+      card.className = "live-room-card";
+      const title = document.createElement("strong");
+      title.textContent = room.title;
+      const profile = profileMap.get(room.host_id);
+      const host = document.createElement("span");
+      setCreatorLabel(host, profile ? `@${profile.username}` : "Creator", profile);
+      const button = makeButton(room.host_id === state.user?.id ? "Your live room" : "Watch live", "quiet-button", () => {
+        if (room.host_id === state.user?.id) {
+          setStatus($("#live-status"), "Your broadcast is already live above.");
+          return;
+        }
+        joinLiveRoom(room, profile);
+      });
+      button.disabled = room.host_id === state.user?.id || Boolean(liveState.viewer || liveState.hostRoom);
+      card.append(title, host, button);
+      list.append(card);
+    });
+  } catch (error) {
+    if (requestId !== liveState.roomRequestId) return;
+    console.error("Live rooms could not be loaded.", error);
+    list.replaceChildren(makeEmptyState(`Live rooms are unavailable: ${error.message}`));
+  }
+}
+
+function createLivePeerConnection() {
+  if (!("RTCPeerConnection" in window)) {
+    throw new Error("This browser does not support WebRTC live video.");
+  }
+  return new RTCPeerConnection({
+    iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+  });
+}
+
+async function sendLiveSignal(roomId, recipientId, kind, payload = {}) {
+  if (!state.user || !state.client) throw new Error("Sign in to use live video.");
+  const { error } = await state.client.from("live_signals").insert({
+    room_id: roomId,
+    sender_id: state.user.id,
+    recipient_id: recipientId,
+    kind,
+    payload,
+  });
+  if (error) throw error;
+}
+
+async function removeLiveSignal(signalId) {
+  const { error } = await state.client.from("live_signals").delete().eq("id", signalId);
+  if (error) console.error("A processed live signal could not be removed.", error);
+}
+
+async function flushIceCandidates(peer, key, pendingMap) {
+  const pending = pendingMap.get(key) || [];
+  pendingMap.delete(key);
+  for (const candidate of pending) await peer.addIceCandidate(candidate);
+}
+
+function subscribeToLiveSignals(roomId, onSignal, onStatus) {
+  const channel = state.client
+    .channel(`live-signals-${roomId}-${state.user.id}-${crypto.randomUUID()}`)
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "live_signals",
+      filter: `room_id=eq.${roomId}`,
+    }, (payload) => {
+      if (payload.new.recipient_id === state.user?.id) void onSignal(payload.new);
+    });
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      state.client.removeChannel(channel);
+      reject(new Error("Could not establish the live signaling connection."));
+    }, 12_000);
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        window.clearTimeout(timeout);
+        onStatus?.(status);
+        resolve(channel);
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        window.clearTimeout(timeout);
+        state.client.removeChannel(channel);
+        const error = new Error(`Live signaling subscription failed (${status}).`);
+        onStatus?.(status);
+        reject(error);
+      }
+    });
+  });
+}
+
+async function processHostLiveSignal(signal) {
+  const room = liveState.hostRoom;
+  if (!room || signal.recipient_id !== state.user?.id || signal.room_id !== room.id || liveState.processedSignals.has(signal.id)) return;
+  liveState.processedSignals.add(signal.id);
+  try {
+    if (signal.kind === "leave") {
+      const peer = liveState.hostPeers.get(signal.sender_id);
+      if (peer) peer.close();
+      liveState.hostPeers.delete(signal.sender_id);
+      liveState.pendingHostIce.delete(signal.sender_id);
+      await state.client.from("live_viewers").delete().eq("room_id", room.id).eq("viewer_id", signal.sender_id);
+    } else if (signal.kind === "offer") {
+      const priorPeer = liveState.hostPeers.get(signal.sender_id);
+      if (priorPeer) priorPeer.close();
+      const peer = createLivePeerConnection();
+      liveState.hostPeers.set(signal.sender_id, peer);
+      liveState.hostStream.getTracks().forEach((track) => peer.addTrack(track, liveState.hostStream));
+      peer.onicecandidate = (event) => {
+        if (event.candidate && liveState.hostRoom?.id === room.id) {
+          sendLiveSignal(room.id, signal.sender_id, "ice", event.candidate.toJSON())
+            .catch((error) => setStatus($("#live-status"), `Live connection issue: ${error.message}`, true));
+        }
+      };
+      await peer.setRemoteDescription(signal.payload);
+      await flushIceCandidates(peer, signal.sender_id, liveState.pendingHostIce);
+      const answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      await sendLiveSignal(room.id, signal.sender_id, "answer", peer.localDescription.toJSON());
+    } else if (signal.kind === "ice") {
+      const peer = liveState.hostPeers.get(signal.sender_id);
+      if (peer?.remoteDescription) {
+        await peer.addIceCandidate(signal.payload);
+      } else {
+        const pending = liveState.pendingHostIce.get(signal.sender_id) || [];
+        pending.push(signal.payload);
+        liveState.pendingHostIce.set(signal.sender_id, pending);
+      }
+    }
+  } catch (error) {
+    console.error("A live signal could not be processed.", error);
+    setStatus($("#live-status"), `Could not connect a live viewer: ${error.message}`, true);
+  } finally {
+    await removeLiveSignal(signal.id);
+  }
+}
+
+async function processViewerLiveSignal(signal) {
+  const viewer = liveState.viewer;
+  if (!viewer || signal.recipient_id !== state.user?.id || signal.room_id !== viewer.room.id || liveState.processedSignals.has(signal.id)) return;
+  liveState.processedSignals.add(signal.id);
+  try {
+    if (signal.kind === "leave") {
+      setStatus($("#live-status"), "The host ended the stream.");
+      await stopLiveSession(false);
+    } else if (signal.kind === "answer") {
+      await viewer.peer.setRemoteDescription(signal.payload);
+      await flushIceCandidates(viewer.peer, viewer.room.id, viewer.pendingIce);
+    } else if (signal.kind === "ice") {
+      if (viewer.peer.remoteDescription) {
+        await viewer.peer.addIceCandidate(signal.payload);
+      } else {
+        viewer.pendingIce.push(signal.payload);
+      }
+    }
+  } catch (error) {
+    console.error("A live signal could not be processed.", error);
+    setStatus($("#live-status"), `Could not connect to this stream: ${error.message}`, true);
+  } finally {
+    if (signal.kind !== "leave") await removeLiveSignal(signal.id);
+  }
+}
+
+async function loadPendingHostSignals() {
+  const room = liveState.hostRoom;
+  if (!room || !state.user) return;
+  const { data, error } = await state.client.from("live_signals")
+    .select("id, room_id, sender_id, recipient_id, kind, payload")
+    .eq("room_id", room.id)
+    .eq("recipient_id", state.user.id)
+    .order("created_at", { ascending: true })
+    .limit(100);
+  if (error) {
+    setStatus($("#live-status"), `Could not check for waiting viewers: ${error.message}`, true);
+    return;
+  }
+  for (const signal of data) await processHostLiveSignal(signal);
+}
+
+async function loadPendingViewerSignals() {
+  const viewer = liveState.viewer;
+  if (!viewer) return;
+  const { data, error } = await state.client.from("live_signals")
+    .select("id, room_id, sender_id, recipient_id, kind, payload")
+    .eq("room_id", viewer.room.id)
+    .eq("recipient_id", state.user.id)
+    .order("created_at", { ascending: true })
+    .limit(100);
+  if (error) {
+    setStatus($("#live-status"), `Could not receive the live stream response: ${error.message}`, true);
+    return;
+  }
+  for (const signal of data) await processViewerLiveSignal(signal);
+}
+
+async function startLiveBroadcast(event) {
+  event.preventDefault();
+  if (!state.user || !state.profile) {
+    toggleAccountPanel(true);
+    setStatus($("#auth-status"), "Sign in to start a live broadcast.");
+    return;
+  }
+  if (!requireLiveConsent()) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setStatus($("#live-status"), "Camera and microphone access are not supported by this browser.", true);
+    return;
+  }
+  if (liveState.hostRoom || liveState.viewer) {
+    setStatus($("#live-status"), "Leave your current live session before starting another.", true);
+    return;
+  }
+
+  const button = $("#start-live-button");
+  const userId = state.user.id;
+  button.disabled = true;
+  setStatus($("#live-status"), "Requesting camera and microphone access...");
+  let stream = null;
+  try {
+    const title = $("#live-title").value.trim();
+    if (!title) throw new Error("Enter a title for your live stream.");
+    await closeStaleHostRooms(state.user.id);
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
+    if (state.user?.id !== userId) throw new Error("Your account changed before the broadcast could start.");
+    const { data: room, error } = await state.client.from("live_rooms").insert({
+      host_id: userId,
+      title,
+      status: "live",
+    }).select("id, host_id, title, started_at, last_heartbeat_at").single();
+    if (error) throw error;
+
+    liveState.hostRoom = room;
+    liveState.hostStream = stream;
+    liveState.hostPeers = new Map();
+    liveState.pendingHostIce = new Map();
+    liveState.processedSignals.clear();
+    $("#host-live-preview").srcObject = stream;
+    $("#host-live-title").textContent = room.title;
+    $("#live-stage").hidden = false;
+    $("#live-host-panel").hidden = false;
+    $("#live-viewer-panel").hidden = true;
+    $("#live-start-form").hidden = true;
+    setStatus($("#live-status"), "You are live. Keep this page open while broadcasting.");
+
+    liveState.hostChannel = await subscribeToLiveSignals(room.id, processHostLiveSignal, (status) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        setStatus($("#live-status"), "Live signaling is unavailable. Check that the migration and Supabase Realtime are enabled.", true);
+      }
+    });
+    await loadPendingHostSignals();
+    liveState.heartbeatTimer = window.setInterval(async () => {
+      if (!liveState.hostRoom || !state.user) return;
+      const { data: heartbeat, error: heartbeatError } = await state.client.from("live_rooms")
+        .update({ last_heartbeat_at: new Date().toISOString() })
+        .eq("id", room.id)
+        .eq("host_id", state.user.id)
+        .eq("status", "live")
+        .select("id")
+        .maybeSingle();
+      if (heartbeatError || !heartbeat) {
+        const error = heartbeatError || new Error("The live room is no longer active.");
+        console.error("The live broadcast heartbeat failed.", error);
+        setStatus($("#live-status"), `Live connection lost: ${error.message}`, true);
+        await stopLiveSession(true);
+      }
+    }, 25_000);
+    $("#live-title").value = "";
+    await loadLiveRooms();
+  } catch (error) {
+    if (stream) stream.getTracks().forEach((track) => track.stop());
+    console.error("The live broadcast could not be started.", error);
+    setStatus($("#live-status"), `Could not start live video: ${error.message}`, true);
+    await stopLiveSession(Boolean(liveState.hostRoom));
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function joinLiveRoom(roomSummary, hostSummary) {
+  if (!state.user || !state.profile) {
+    toggleAccountPanel(true);
+    setStatus($("#auth-status"), "Sign in to watch live broadcasts.");
+    return;
+  }
+  if (!requireLiveConsent()) return;
+  if (liveState.hostRoom || liveState.viewer) {
+    setStatus($("#live-status"), "Leave your current live session before joining another.", true);
+    return;
+  }
+
+  try {
+    const { data: room, error: roomError } = await state.client.from("live_rooms")
+      .select("id, host_id, title, status")
+      .eq("id", roomSummary.id)
+      .eq("status", "live")
+      .maybeSingle();
+    if (roomError) throw roomError;
+    if (!room) throw new Error("This live room has ended or is no longer available.");
+    let profile = hostSummary;
+    if (!profile) {
+      const { data, error } = await state.client.from("profiles")
+        .select("id, username, display_name, is_verified")
+        .eq("id", room.host_id)
+        .maybeSingle();
+      if (error) throw error;
+      profile = data;
+    }
+    if (!profile) throw new Error("The live creator profile is unavailable.");
+
+    const peer = createLivePeerConnection();
+    const { error: joinError } = await state.client.from("live_viewers").upsert({
+      room_id: room.id,
+      viewer_id: state.user.id,
+      last_heartbeat_at: new Date().toISOString(),
+    }, { onConflict: "room_id,viewer_id" });
+    if (joinError) {
+      peer.close();
+      throw joinError;
+    }
+    const { error: staleSignalsError } = await state.client.from("live_signals").delete()
+      .eq("room_id", room.id)
+      .eq("recipient_id", state.user.id);
+    if (staleSignalsError) {
+      peer.close();
+      await state.client.from("live_viewers").delete().eq("room_id", room.id).eq("viewer_id", state.user.id);
+      throw staleSignalsError;
+    }
+    const viewer = { room, profile, peer, channel: null, pendingIce: [] };
+    liveState.viewer = viewer;
+    liveState.processedSignals.clear();
+    peer.ontrack = (event) => {
+      if (liveState.viewer?.room.id !== room.id) return;
+      $("#viewer-live-video").srcObject = event.streams[0] || new MediaStream([event.track]);
+      $("#viewer-live-video").play().catch(() => {
+        setStatus($("#live-status"), "Tap the video to start playback.");
+      });
+    };
+    peer.onicecandidate = (event) => {
+      if (event.candidate && liveState.viewer?.room.id === room.id) {
+        sendLiveSignal(room.id, room.host_id, "ice", event.candidate.toJSON())
+          .catch((error) => setStatus($("#live-status"), `Live connection issue: ${error.message}`, true));
+      }
+    };
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "failed" || peer.connectionState === "disconnected") {
+        setStatus($("#live-status"), "The live connection was interrupted. Try leaving and joining again.", true);
+      }
+    };
+    $("#viewer-live-title").textContent = room.title;
+    setCreatorLabel($("#viewer-live-creator"), `@${profile.username}`, profile);
+    $("#live-stage").hidden = false;
+    $("#live-host-panel").hidden = true;
+    $("#live-viewer-panel").hidden = false;
+    $("#live-status").textContent = "Connecting to live video...";
+
+    viewer.channel = await subscribeToLiveSignals(room.id, processViewerLiveSignal, (status) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        setStatus($("#live-status"), "Live signaling is unavailable. Check that the migration and Supabase Realtime are enabled.", true);
+      }
+    });
+    await loadPendingViewerSignals();
+    if (liveState.viewer !== viewer) return;
+    const offer = await peer.createOffer();
+    await peer.setLocalDescription(offer);
+    await sendLiveSignal(room.id, room.host_id, "offer", peer.localDescription.toJSON());
+    setStatus($("#live-status"), "Waiting for the creator's video...");
+  } catch (error) {
+    console.error("The live room could not be joined.", error);
+    setStatus($("#live-status"), `Could not join live video: ${error.message}`, true);
+    await stopLiveSession(false);
+  }
+}
+
+async function stopLiveSession(endHostRoom) {
+  const hostRoom = liveState.hostRoom;
+  const viewer = liveState.viewer;
+  const channels = [liveState.hostChannel, viewer?.channel].filter(Boolean);
+  if (liveState.heartbeatTimer) window.clearInterval(liveState.heartbeatTimer);
+  liveState.heartbeatTimer = null;
+  liveState.hostChannel = null;
+  liveState.hostRoom = null;
+  liveState.viewer = null;
+
+  if (viewer) {
+    try {
+      await sendLiveSignal(viewer.room.id, viewer.room.host_id, "leave");
+    } catch (error) {
+      console.warn("The viewer leave signal could not be sent.", error);
+    }
+    try {
+      const { error } = await state.client.from("live_viewers").delete()
+        .eq("room_id", viewer.room.id).eq("viewer_id", state.user?.id);
+      if (error) console.error("The live viewer session could not be removed.", error);
+    } catch (error) {
+      console.error("The live viewer session could not be removed.", error);
+    }
+    viewer.peer.close();
+  }
+
+  liveState.hostPeers.forEach((peer) => peer.close());
+  liveState.hostPeers.clear();
+  liveState.pendingHostIce.clear();
+  if (liveState.hostStream) liveState.hostStream.getTracks().forEach((track) => track.stop());
+  liveState.hostStream = null;
+  $("#host-live-preview").srcObject = null;
+  $("#viewer-live-video").srcObject = null;
+  $("#live-stage").hidden = true;
+  $("#live-host-panel").hidden = true;
+  $("#live-viewer-panel").hidden = true;
+  $("#live-start-form").hidden = !state.user;
+
+  if (hostRoom && endHostRoom && state.client && state.user) {
+    try {
+      const { error } = await state.client.from("live_rooms").update({
+        status: "ended",
+        ended_at: new Date().toISOString(),
+      }).eq("id", hostRoom.id).eq("host_id", state.user.id).eq("status", "live");
+      if (error) throw error;
+      const [viewerResult, signalResult] = await Promise.all([
+        state.client.from("live_viewers").delete().eq("room_id", hostRoom.id),
+        state.client.from("live_signals").delete().eq("room_id", hostRoom.id),
+      ]);
+      if (viewerResult.error) throw viewerResult.error;
+      if (signalResult.error) throw signalResult.error;
+    } catch (error) {
+      console.error("The live room could not be ended cleanly.", error);
+      setStatus($("#live-status"), `The broadcast stopped, but its room could not be closed: ${error.message}`, true);
+    }
+  }
+  await Promise.all(channels.map(async (channel) => {
+    try {
+      const result = await state.client.removeChannel(channel);
+      if (result !== "ok") console.warn("The live signaling subscription closed with status:", result);
+    } catch (error) {
+      console.error("A live signaling subscription could not be closed.", error);
+    }
+  }));
+  liveState.processedSignals.clear();
+  await loadLiveRooms();
+}
+
 async function loadConversations() {
   const list = $("#conversation-list");
   list.replaceChildren();
@@ -563,7 +1317,7 @@ async function loadConversations() {
       conversation.user_one === state.user.id ? conversation.user_two : conversation.user_one))];
     const conversationIds = conversations.map((conversation) => conversation.id);
     const [profilesResult, messagesResult] = await Promise.all([
-      state.client.from("profiles").select("id, username, display_name").in("id", otherIds),
+      state.client.from("profiles").select("id, username, display_name, is_verified").in("id", otherIds),
       state.client.from("messages").select("conversation_id, body, created_at").in("conversation_id", conversationIds).order("created_at", { ascending: false }),
     ]);
     if (profilesResult.error) throw profilesResult.error;
@@ -581,7 +1335,7 @@ async function loadConversations() {
       const latest = latestMessages.get(conversation.id);
       const button = makeButton("", `conversation-item${state.activeConversation?.id === conversation.id ? " is-active" : ""}`, () => openConversation(conversation, profile));
       const name = document.createElement("strong");
-      name.textContent = profile ? `${profile.display_name} · @${profile.username}` : "Creator";
+      setCreatorLabel(name, profile ? `${profile.display_name} · @${profile.username}` : "Creator", profile);
       const detail = document.createElement("span");
       detail.textContent = conversation.status === "pending"
         ? (conversation.initiator_id === state.user.id ? "Request sent" : "Request awaiting your response")
@@ -623,7 +1377,7 @@ async function loadBlockedUsers() {
     const blockedIds = blocks.map((block) => block.blocked_id);
     const { data: profiles, error: profileError } = await state.client
       .from("profiles")
-      .select("id, username, display_name")
+      .select("id, username, display_name, is_verified")
       .in("id", blockedIds);
     if (profileError) throw profileError;
     if (requestId !== state.blockedLoadId || userId !== state.user?.id) return;
@@ -633,7 +1387,7 @@ async function loadBlockedUsers() {
       const row = document.createElement("div");
       row.className = "blocked-item";
       const name = document.createElement("span");
-      name.textContent = profile ? `@${profile.username}` : "Creator";
+      setCreatorLabel(name, profile ? `@${profile.username}` : "Creator", profile);
       row.append(name, makeButton("Unblock", "quiet-button", () => unblockUser(blockedId, profile?.username)));
       list.append(row);
     });
@@ -670,9 +1424,9 @@ async function openConversation(conversation, profile) {
   const isRecipient = conversation.initiator_id !== state.user.id;
   $("#conversation-placeholder").hidden = true;
   $("#active-conversation").hidden = false;
-  $("#conversation-title").textContent = profile
+  setCreatorLabel($("#conversation-title"), profile
     ? `${profile.display_name} · @${profile.username}${isPending ? " · Message request" : ""}`
-    : `Conversation${isPending ? " · Message request" : ""}`;
+    : `Conversation${isPending ? " · Message request" : ""}`, profile);
   $("#accept-request").hidden = !(isPending && isRecipient);
   $("#send-message-form").hidden = isPending;
   $("#block-user").hidden = !profile;
@@ -753,7 +1507,7 @@ async function startMessageRequest(event) {
   try {
     const { data: recipient, error: profileError } = await state.client
       .from("profiles")
-      .select("id, username, display_name")
+      .select("id, username, display_name, is_verified")
       .eq("username", username)
       .maybeSingle();
     if (profileError) throw profileError;
@@ -898,6 +1652,7 @@ function bindEvents() {
   navButtons.discover.addEventListener("click", () => {
     setView("discover");
     loadFeed(state.feedMode);
+    loadLiveRooms();
   });
   navButtons.messages.addEventListener("click", () => {
     setView("messages");
@@ -905,6 +1660,29 @@ function bindEvents() {
   });
 
   $("#account-button").addEventListener("click", () => toggleAccountPanel());
+  $("#creator-search-submit").addEventListener("click", searchCreators);
+  $("#creator-search-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") searchCreators(event);
+  });
+  $("#creator-profile-follow").addEventListener("click", toggleCreatorFollow);
+  $("#creator-profile-message").addEventListener("click", () => {
+    const profile = state.activeCreatorProfile;
+    if (!profile) return;
+    if (!state.user) {
+      $("#creator-profile-dialog").close();
+      toggleAccountPanel(true);
+      setStatus($("#auth-status"), "Sign in to message this creator.");
+      return;
+    }
+    $("#recipient-username").value = profile.username;
+    $("#creator-profile-dialog").close();
+    setView("messages");
+    $("#recipient-username").focus();
+  });
+  $("#reveal-view-history").addEventListener("change", saveViewerPrivacySetting);
+  $("#live-start-form").addEventListener("submit", startLiveBroadcast);
+  $("#end-live-button").addEventListener("click", () => stopLiveSession(true));
+  $("#leave-live-button").addEventListener("click", () => stopLiveSession(false));
   $("#show-sign-in").addEventListener("click", () => showAuthMode("sign-in"));
   $("#show-sign-up").addEventListener("click", () => showAuthMode("sign-up"));
   $("#feed-public").addEventListener("click", () => {
@@ -975,6 +1753,7 @@ function bindEvents() {
 
   $("#sign-out-button").addEventListener("click", async () => {
     try {
+      await stopLiveSession(true);
       const { error } = await state.client.auth.signOut();
       if (error) throw error;
       setStatus($("#auth-status"), "Signed out.");
@@ -1119,6 +1898,9 @@ async function initialize() {
     state.client = sdk.createClient(projectUrl.href.replace(/\/$/, ""), config.supabaseKey, {
       auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
     });
+    liveState.roomRefreshTimer = window.setInterval(() => {
+      if (state.view === "discover") void loadLiveRooms();
+    }, 30_000);
     setAuthFormsEnabled(true);
     state.client.auth.onAuthStateChange((_event, session) => {
       window.setTimeout(() => {

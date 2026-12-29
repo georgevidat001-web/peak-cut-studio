@@ -14,7 +14,7 @@ On macOS or Linux, run `python3 app.py`. Open [http://127.0.0.1:5000](http://127
 
 The source video host must allow CORS for browser playback and canvas recording. Exports are limited to 10 minutes and require a browser with WebM `MediaRecorder` and audio-capture support. Each export starts at the beginning of the loaded video and waits for seeking to finish. The video is streamed directly from its host and export data is created locally in the browser.
 
-The site also works as static files: deploy `index.html`, `styles.css`, `app.js`, `social.js`, and `supabase-config.json` to a static web host. Use HTTPS for a public website and configure the host's security headers there, including `script-src 'self' https://cdn.jsdelivr.net`, the configured Supabase HTTPS and WSS origins in `connect-src`, and `media-src 'self' https: blob:` in its Content Security Policy. The included Python server is for local preview, not production hosting.
+The site also works as static files: deploy `index.html`, `styles.css`, `app.js`, `social.js`, and `supabase-config.json` to a static web host. Use HTTPS for a public website and configure the host's security headers there, including `script-src 'self' https://cdn.jsdelivr.net`, the configured Supabase HTTPS/WSS origins and `stun:` in `connect-src`, and `media-src 'self' https: blob:` in its Content Security Policy. The included Python server is for local preview, not production hosting.
 
 ## Publish the website with GitHub Pages
 
@@ -26,16 +26,20 @@ The Pages deployment publishes the browser website only. There is no live KCB ch
 
 ## Enable the creator community
 
-The community UI includes email/password accounts, public and private video posts, creator feeds, likes, follows, share links, message requests, and block/report controls. The website has no connected backend by default. To enable these features:
+The community UI includes email/password accounts, public and private video posts, creator feeds, username search, likes, follows, share links, message requests, block/report controls, creator analytics, and automatic verified badges for accounts with more than 5,000 current followers. Signed-in viewers are counted once per video or profile per UTC day; a viewer's username is shown to the creator only when that viewer opts in. The website has no connected backend by default. To enable these features:
 
-1. Create a Supabase project and run `supabase/migrations/20261229110700_social_platform.sql` in its SQL Editor.
+1. Create a Supabase project and run every SQL migration in `supabase/migrations/` in filename order. The social platform migration must run before the live, analytics, and verification migrations.
 2. In `supabase-config.json`, set `supabaseUrl` to the project's HTTPS URL and `supabaseKey` to its **publishable** key (or legacy `anon` key). This file is downloaded by every visitor and must never contain a service-role key or other secret.
 3. In Supabase Authentication settings, set the site URL and allow the deployed Pages URL plus `http://127.0.0.1:5000` for local testing as redirect URLs. Configure email confirmation and the project's email delivery before inviting users.
 4. Publish the updated static site. The migration creates the private video bucket, storage/database row-level security policies, and messaging tables. Private videos are served through expiring signed URLs. The built-in browser CSP permits standard `*.supabase.co` project hosts; if you use a custom Supabase domain, add its HTTPS and WSS origins to the CSP in `index.html` and the local-server policy in `app.py`.
 
 Video uploads accept MP4 and WebM files up to 100 MB. Other people can download public videos using short-lived signed links; private posts remain available only to their creator and are not offered for download. New messages are requests; only the recipient can accept them. Blocking prevents either account from seeing the other's public videos or sending messages; users can review and unblock creators from the Messages screen. Reports are recorded in the database, but this prototype does not include a moderation dashboard, automated review, or customer-support process. Account deletion, post deletion, and per-account upload/message rate limits also need implementation and testing before a public launch.
 
-Until Supabase is configured and the migration is applied, accounts, social actions, uploads, and messaging remain unavailable; the studio and watermarked browser export continue to work independently. Adding the public project URL/key to the deployed configuration enables the browser integration, but does not replace privacy/legal disclosures, moderation, data-retention decisions, or a production launch review.
+Live broadcasts use direct WebRTC peer connections, not a media server. The page asks the host and viewers to acknowledge that other participants may learn their network address. Direct connections may fail on restrictive networks and do not scale to large audiences; production live streaming needs a managed SFU/TURN service, abuse controls, and moderation. Creator analytics show aggregate counts, while viewer identities remain hidden unless each viewer enables the opt-in setting in their account. Verified badges are assigned from the database's real follow rows and appear only above 5,000 followers; they are removed if the count falls to 5,000 or less.
+
+Peak Cut does not call the browser Geolocation API, and the included local server sends `Permissions-Policy: geolocation=()` to deny it. GitHub Pages does not let this project set that response header, but the deployed client contains no location request. Uploaded videos are not metadata-scrubbed; remove embedded GPS/location metadata before making a video public.
+
+Until Supabase is configured and all required migrations are applied, accounts, social actions, uploads, analytics, badges, live rooms, and messaging remain unavailable; the studio and watermarked browser export continue to work independently. Adding the public project URL/key to the deployed configuration enables the browser integration, but does not replace privacy/legal disclosures, moderation, data-retention decisions, or a production launch review.
 
 ## Before a real product launch
 
