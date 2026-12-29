@@ -31,7 +31,7 @@ jobs:
       - name: Package website files
         run: |
           mkdir -p _site
-          cp index.html styles.css app.js manifest.webmanifest service-worker.js _site/
+          cp index.html styles.css app.js social.js supabase-config.json manifest.webmanifest service-worker.js _site/
           mkdir -p _site/icons
           cp icons/peak-cut-192.png icons/peak-cut-512.png _site/icons/
       - name: Upload Pages artifact

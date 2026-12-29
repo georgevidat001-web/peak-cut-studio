@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Export a directly hosted video with a Peak Cut watermark. Subscriber exports will be watermark-free after purchase verification is connected." />
+    <meta name="description" content="Create watermarked browser video exports, share public or private edits, follow creators, and connect through message requests." />
     <meta name="theme-color" content="#f8f8fb" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Peak Cut" />
-    <title>Peak Cut Studio — Video export</title>
+    <title>Peak Cut Studio — Create and share video</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/peak-cut-192.png" />
@@ -28,6 +28,50 @@
         </div>
       </header>
       <p class="install-status" id="install-status" role="status" aria-live="polite" hidden></p>
+
+      <nav class="site-nav" aria-label="Main navigation">
+        <div class="nav-tabs" role="group" aria-label="App sections">
+          <button class="nav-button is-active" id="nav-studio" type="button" aria-current="page">Studio</button>
+          <button class="nav-button" id="nav-discover" type="button">Discover</button>
+          <button class="nav-button" id="nav-messages" type="button">Messages</button>
+        </div>
+        <button class="account-button" id="account-button" type="button" aria-controls="account-panel" aria-expanded="false">Sign in</button>
+      </nav>
+
+      <section class="account-panel" id="account-panel" aria-label="Account" hidden>
+        <div id="auth-forms">
+          <div class="auth-tabs" role="group" aria-label="Account action">
+            <button class="auth-tab is-active" id="show-sign-in" type="button" aria-pressed="true">Sign in</button>
+            <button class="auth-tab" id="show-sign-up" type="button" aria-pressed="false">Create account</button>
+          </div>
+          <form class="auth-form" id="sign-in-form">
+            <label for="sign-in-email">Email</label>
+            <input id="sign-in-email" name="email" type="email" autocomplete="email" required />
+            <label for="sign-in-password">Password</label>
+            <input id="sign-in-password" name="password" type="password" autocomplete="current-password" minlength="8" required />
+            <button class="primary-button" type="submit">Sign in</button>
+          </form>
+          <form class="auth-form" id="sign-up-form" hidden>
+            <label for="sign-up-username">Username</label>
+            <input id="sign-up-username" name="username" type="text" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" required />
+            <label for="sign-up-display-name">Display name</label>
+            <input id="sign-up-display-name" name="display-name" type="text" autocomplete="name" maxlength="60" required />
+            <label for="sign-up-email">Email</label>
+            <input id="sign-up-email" name="email" type="email" autocomplete="email" required />
+            <label for="sign-up-password">Password</label>
+            <input id="sign-up-password" name="password" type="password" autocomplete="new-password" minlength="8" required />
+            <button class="primary-button" type="submit">Create account</button>
+          </form>
+        </div>
+        <div class="account-details" id="account-details" hidden>
+          <div>
+            <strong id="account-name"></strong>
+            <span id="account-username"></span>
+          </div>
+          <button class="quiet-button" id="sign-out-button" type="button">Sign out</button>
+        </div>
+        <p class="auth-status" id="auth-status" role="status" aria-live="polite"></p>
+      </section>
 
       <section class="screen create-screen" id="create-screen">
         <div class="hero">
@@ -72,6 +116,90 @@
               <p>Free exports carry a watermark. Clean exports require a verified subscription.</p>
             </article>
           </div>
+        </div>
+      </section>
+
+      <section class="screen community-screen" id="discover-screen" aria-labelledby="discover-heading" hidden>
+        <div class="community-heading">
+          <p class="eyebrow">PEAK CUT COMMUNITY</p>
+          <h1 id="discover-heading">Discover creators.</h1>
+          <p>Watch public edits, find creators, and share your own work.</p>
+        </div>
+        <p class="backend-status" id="backend-status" role="status" aria-live="polite">Community accounts are not connected yet.</p>
+        <div class="community-layout">
+          <aside class="post-card">
+            <h2>Post your work</h2>
+            <p class="post-auth-hint" id="post-auth-hint">Sign in to upload a video.</p>
+            <form class="post-form" id="video-post-form" hidden>
+              <label for="post-title">Title</label>
+              <input id="post-title" name="title" type="text" maxlength="100" required />
+              <label for="post-caption">Caption</label>
+              <textarea id="post-caption" name="caption" rows="3" maxlength="1000"></textarea>
+              <label for="post-video">Video file</label>
+              <input id="post-video" name="video" type="file" accept="video/mp4,video/webm,.mp4,.webm" required />
+              <p class="field-help">MP4 or WebM, up to 100 MB.</p>
+              <label for="post-visibility">Who can watch?</label>
+              <select id="post-visibility" name="visibility">
+                <option value="public">Public — anyone can watch</option>
+                <option value="private">Private — only you can watch</option>
+              </select>
+              <button class="primary-button" id="post-submit" type="submit">Post video</button>
+            </form>
+            <p class="form-status" id="post-status" role="status" aria-live="polite"></p>
+          </aside>
+          <div class="feed-column">
+            <div class="feed-toolbar" role="group" aria-label="Choose feed">
+              <button class="filter-button is-active" id="feed-public" type="button" aria-pressed="true">For you</button>
+              <button class="filter-button" id="feed-following" type="button" aria-pressed="false" disabled>Following</button>
+              <button class="filter-button" id="feed-own" type="button" aria-pressed="false" hidden disabled>My posts</button>
+            </div>
+            <p class="feed-status" id="feed-status" role="status" aria-live="polite"></p>
+            <div class="video-feed" id="video-feed"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen community-screen messages-screen" id="messages-screen" aria-labelledby="messages-heading" hidden>
+        <div class="community-heading">
+          <p class="eyebrow">CREATOR CONNECTIONS</p>
+          <h1 id="messages-heading">Messages.</h1>
+          <p>New conversations start as requests. Accept, block, or report before continuing.</p>
+        </div>
+        <p class="backend-status" id="message-status" role="status" aria-live="polite">Sign in to message other creators.</p>
+        <div class="messages-layout">
+          <aside class="message-sidebar">
+            <form class="message-request-form" id="message-request-form" hidden>
+              <h2>Start a conversation</h2>
+              <label for="recipient-username">Creator username</label>
+              <input id="recipient-username" name="username" type="text" maxlength="24" autocomplete="off" required />
+              <label for="request-message">Message request</label>
+              <textarea id="request-message" name="message" rows="3" maxlength="1000" required></textarea>
+              <button class="primary-button" type="submit">Send request</button>
+            </form>
+            <h2 class="conversation-list-heading">Your conversations</h2>
+            <div class="conversation-list" id="conversation-list"></div>
+            <h2 class="conversation-list-heading">Blocked creators</h2>
+            <div class="conversation-list" id="blocked-list"></div>
+          </aside>
+          <section class="conversation-panel" aria-label="Conversation">
+            <p class="conversation-placeholder" id="conversation-placeholder">Choose a conversation or send a request.</p>
+            <div id="active-conversation" hidden>
+              <header class="conversation-header">
+                <h2 id="conversation-title"></h2>
+                <div class="conversation-actions">
+                  <button class="quiet-button" id="accept-request" type="button" hidden>Accept request</button>
+                  <button class="quiet-button" id="block-user" type="button">Block</button>
+                  <button class="quiet-button" id="report-user" type="button">Report</button>
+                </div>
+              </header>
+              <div class="message-list" id="message-list" role="log" aria-live="polite"></div>
+              <form class="send-message-form" id="send-message-form" hidden>
+                <label class="sr-only" for="reply-message">Your message</label>
+                <textarea id="reply-message" name="message" rows="2" maxlength="4000" placeholder="Write a message..." required></textarea>
+                <button class="primary-button" type="submit">Send</button>
+              </form>
+            </div>
+          </section>
         </div>
       </section>
 
@@ -127,6 +255,7 @@
         <p id="loading-message">Connecting directly to the video host.</p>
       </div>
     </div>
+    <script src="./social.js" defer></script>
     <script src="./app.js" defer></script>
   </body>
 </html>

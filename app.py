@@ -1,3 +1,4 @@
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -9,11 +10,43 @@ STATIC_FILES = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/social.js": ("social.js", "text/javascript; charset=utf-8"),
+    "/supabase-config.json": ("supabase-config.json", "application/json; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
     "/service-worker.js": ("service-worker.js", "text/javascript; charset=utf-8"),
     "/icons/peak-cut-192.png": ("icons/peak-cut-192.png", "image/png"),
     "/icons/peak-cut-512.png": ("icons/peak-cut-512.png", "image/png"),
 }
+
+
+def supabase_connect_sources():
+    config_path = ROOT / "supabase-config.json"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"Supabase configuration could not be read for the CSP: {error}", flush=True)
+        return ""
+    if not isinstance(config, dict):
+        print("Supabase configuration must be a JSON object.", flush=True)
+        return ""
+    project_url = config.get("supabaseUrl", "")
+    if not isinstance(project_url, str) or not project_url:
+        return ""
+    parsed = urlparse(project_url)
+    hostname = parsed.hostname or ""
+    if parsed.scheme != "https" or not hostname or any(
+        not (character.isalnum() or character in ".-") for character in hostname
+    ):
+        return ""
+    authority = hostname
+    try:
+        port = parsed.port
+    except ValueError as error:
+        print(f"Supabase URL has an invalid port for the CSP: {error}", flush=True)
+        return ""
+    if port:
+        authority = f"{authority}:{port}"
+    return f" https://{authority} wss://{authority}"
 
 
 class PeakCutHandler(BaseHTTPRequestHandler):
@@ -27,10 +60,9 @@ class PeakCutHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self'; "
-            "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
-            "media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; "
-            "frame-ancestors 'none'",
+            "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; "
+            f"img-src 'self' data:; connect-src 'self'{supabase_connect_sources()}; font-src 'self'; "
+            "media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         )
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         for name, value in extra_headers or ():

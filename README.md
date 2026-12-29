@@ -14,7 +14,7 @@ On macOS or Linux, run `python3 app.py`. Open [http://127.0.0.1:5000](http://127
 
 The source video host must allow CORS for browser playback and canvas recording. Exports are limited to 10 minutes and require a browser with WebM `MediaRecorder` and audio-capture support. Each export starts at the beginning of the loaded video and waits for seeking to finish. The video is streamed directly from its host and export data is created locally in the browser.
 
-The site also works as static files: deploy `index.html`, `styles.css`, and `app.js` to a static web host. Use HTTPS for a public website and configure the host's security headers there, including `media-src 'self' https: blob:` in its Content Security Policy. The included Python server is for local preview, not production hosting.
+The site also works as static files: deploy `index.html`, `styles.css`, `app.js`, `social.js`, and `supabase-config.json` to a static web host. Use HTTPS for a public website and configure the host's security headers there, including `script-src 'self' https://cdn.jsdelivr.net`, the configured Supabase HTTPS and WSS origins in `connect-src`, and `media-src 'self' https: blob:` in its Content Security Policy. The included Python server is for local preview, not production hosting.
 
 ## Publish the website with GitHub Pages
 
@@ -24,10 +24,24 @@ The site is installable as a Progressive Web App on supported browsers. Use **In
 
 The Pages deployment publishes the browser website only. There is no live KCB checkout, Google Play or Apple purchase verification, or native store app in this project; do not enable paid clean exports until those integrations are implemented and tested. No card details or payment credentials belong in this repository.
 
+## Enable the creator community
+
+The community UI includes email/password accounts, public and private video posts, creator feeds, likes, follows, share links, message requests, and block/report controls. The website has no connected backend by default. To enable these features:
+
+1. Create a Supabase project and run `supabase/migrations/20261229110700_social_platform.sql` in its SQL Editor.
+2. In `supabase-config.json`, set `supabaseUrl` to the project's HTTPS URL and `supabaseKey` to its **publishable** key (or legacy `anon` key). This file is downloaded by every visitor and must never contain a service-role key or other secret.
+3. In Supabase Authentication settings, set the site URL and allow the deployed Pages URL plus `http://127.0.0.1:5000` for local testing as redirect URLs. Configure email confirmation and the project's email delivery before inviting users.
+4. Publish the updated static site. The migration creates the private video bucket, storage/database row-level security policies, and messaging tables. Private videos are served through expiring signed URLs. The built-in browser CSP permits standard `*.supabase.co` project hosts; if you use a custom Supabase domain, add its HTTPS and WSS origins to the CSP in `index.html` and the local-server policy in `app.py`.
+
+Video uploads accept MP4 and WebM files up to 100 MB. Private posts are visible only to their creator. New messages are requests; only the recipient can accept them. Blocking prevents either account from seeing the other's public videos or sending messages; users can review and unblock creators from the Messages screen. Reports are recorded in the database, but this prototype does not include a moderation dashboard, automated review, or customer-support process. Account deletion, post deletion, and per-account upload/message rate limits also need implementation and testing before a public launch.
+
+Until Supabase is configured and the migration is applied, accounts, social actions, uploads, and messaging remain unavailable; the studio and watermarked browser export continue to work independently. Adding the public project URL/key to the deployed configuration enables the browser integration, but does not replace privacy/legal disclosures, moderation, data-retention decisions, or a production launch review.
+
 ## Before a real product launch
 
 - Add native iOS/Android purchase flows and server-side Apple/Google receipt verification before enabling no-watermark subscriber exports. The Pro export is intentionally locked in this build.
 - Add user accounts, subscription management, privacy disclosures, terms, and support before offering paid plans.
+- Complete and test the Supabase setup above, including account-email delivery, storage limits and policies, moderation/report handling, privacy notices, and data-retention practices before releasing social features to the public.
 - For Google Play and Apple App Store, create native app packages, developer accounts, signing/release setup, store listings, required privacy declarations, and review-ready assets.
 - Register a domain and configure production hosting, monitoring, and support before publishing the website.
 
