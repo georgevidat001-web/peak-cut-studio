@@ -438,7 +438,10 @@ function createVideoCard(video, signedUrl, liked, following) {
     }));
   }
 
-  if (video.visibility === "public") actions.append(makeButton("Share", "quiet-button", () => shareVideo(video)));
+  if (video.visibility === "public")   if (video.visibility === "public") {
+    actions.append(makeButton("Download", "quiet-button", (event) => downloadVideo(video, event.currentTarget)));
+    actions.append(makeButton("Share", "quiet-button", () => shareVideo(video)));
+  }
   if (state.user && video.creator_id !== state.user.id) {
     actions.append(makeButton("Report", "quiet-button", () => submitReport({ videoId: video.id })));
     actions.append(makeButton("Block creator", "quiet-button", () => blockUser(video.creator_id, creator.username)));
@@ -452,6 +455,41 @@ function createVideoCard(video, signedUrl, liked, following) {
     card.append(header, player, actions);
   }
   return card;
+}
+
+async function downloadVideo(video, button) {
+  button.disabled = true;
+  setStatus($("#feed-status"), "Preparing your download...");
+  try {
+    const extensionMatch = video.storage_path.match(/\.(mp4|webm)$/i);
+    const extension = extensionMatch ? extensionMatch[1].toLowerCase() : "";
+    const safeTitle = video.title
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9_-]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "peak-cut-video";
+    const filename = `${safeTitle}${extension ? `.${extension}` : ""}`;
+    const { data, error } = await state.client.storage
+      .from("videos")
+      .createSignedUrl(video.storage_path, 120, { download: filename });
+    if (error) throw error;
+    if (!data?.signedUrl) throw new Error("The storage service returned no download link.");
+
+    const link = document.createElement("a");
+    link.href = data.signedUrl;
+    link.download = filename;
+    link.rel = "noopener";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setStatus($("#feed-status"), `Download requested: ${filename}.`);
+  } catch (error) {
+    console.error("The video download could not be prepared.", error);
+    setStatus($("#feed-status"), `Could not download this video: ${error.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function shareVideo(video) {
