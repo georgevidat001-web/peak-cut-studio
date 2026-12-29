@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Sign in to permanently delete your Peak Cut Studio account and associated app data." />
+    <meta name="theme-color" content="#f8f8fb" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
+    <title>Delete account — Peak Cut Studio</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/peak-cut-192.png" />
+  </head>
+  <body>
+    <main class="app-shell account-deletion-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Peak Cut Studio home">
+          <span class="brand-mark" aria-hidden="true"><span></span></span>
+          <span>Peak Cut <span class="brand-subtitle">STUDIO</span></span>
+        </a>
+        <a class="quiet-button account-action-link" href="./">Back to Studio</a>
+      </header>
+      <section class="screen create-screen">
+        <div class="hero">
+          <p class="eyebrow">ACCOUNT SETTINGS</p>
+          <h1>Delete your account</h1>
+          <p class="subtitle">Sign in to permanently delete your Peak Cut account. Deletion removes your profile, posts, uploaded videos, messages, follows, and other account-linked app data from the active service.</p>
+        </div>
+        <div class="url-card account-deletion-card">
+          <p class="field-help">Your downloaded exports are stored on your own device and are not deleted. Service-provider backups may retain data according to their retention policies.</p>
+          <form class="auth-form" id="delete-account-sign-in" hidden>
+            <label for="delete-account-email">Account email</label>
+            <input id="delete-account-email" name="email" type="email" autocomplete="username" required />
+            <label for="delete-account-password">Password</label>
+            <input id="delete-account-password" name="password" type="password" autocomplete="current-password" required />
+            <button class="primary-button" type="submit">Sign in to continue</button>
+          </form>
+          <div id="delete-account-controls" hidden>
+            <p class="field-help" id="delete-account-identity"></p>
+            <button class="primary-button destructive-button" id="delete-account-button" type="button">Permanently delete account</button>
+          </div>
+          <p class="auth-status" id="delete-account-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </main>
+    <script src="./delete-account.js" defer></script>
+  </body>
+</html>

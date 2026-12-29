@@ -1,10 +1,12 @@
-const CACHE_NAME = "peak-cut-shell-v11";
+const CACHE_NAME = "peak-cut-shell-v12";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./social.js",
+  "./delete-account.html",
+  "./delete-account.js",
   "./manifest.webmanifest",
   "./icons/peak-cut-192.png",
   "./icons/peak-cut-512.png",

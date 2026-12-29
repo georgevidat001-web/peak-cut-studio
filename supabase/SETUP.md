@@ -18,6 +18,20 @@ This package contains the database migrations and a blank public-client configur
 
 The site downloads this file in every visitor's browser. Only use the public publishable/anon key; never put a `service_role` key, secret key, password, or access token in it. The database migrations enable row-level security and define the browser access policies.
 
+## Deploy account deletion
+
+The in-app account panel and the public `delete-account.html` page call the `delete-account` Edge Function. From a trusted workstation with the Supabase CLI installed and this project linked, deploy it with:
+
+```powershell
+supabase functions deploy delete-account
+```
+
+The function validates the caller's access token, removes files under that user's folder in the private `videos` bucket, then deletes the authenticated user so profile-linked rows cascade. Supabase provides the function with `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; the service-role key is used only server-side and must never be copied into the website configuration. Its CORS allowlist includes the GitHub Pages origin and the local Python server. Update the function's allowlist if the production site uses another origin.
+
+After deployment and public-client configuration, test account deletion using a test account with uploaded videos, messages, follows, profile views, and live-room records. Confirm that the account and its uploaded storage objects are removed, and that an expired or unrelated user's access token cannot delete another account.
+
+The public deletion URL for store-console declarations is `https://georgevidat001-web.github.io/peak-cut-studio/delete-account.html`. Do not submit that URL as a working deletion mechanism until the Supabase project is configured, the function is deployed, and the end-to-end deletion checks above pass.
+
 ## Migration order
 
 1. `migrations/20261229110700_social_platform.sql` — profiles, posts, follows, messages, storage, and moderation reports.
