@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Peak Cut Studio",
+  "short_name": "Peak Cut",
+  "description": "Create a watermarked video export directly in your browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f8fb",
+  "theme_color": "#f8f8fb",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "./icons/peak-cut-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/peak-cut-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

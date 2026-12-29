@@ -18,9 +18,11 @@ The site also works as static files: deploy `index.html`, `styles.css`, and `app
 
 ## Publish the website with GitHub Pages
 
-The GitHub Actions workflow in `.github/workflows/pages.yml` packages only the static website files and deploys them to GitHub Pages when changes are pushed to `main` or the workflow is run manually. Add this folder to a GitHub repository, push it to `main`, and set the repository's Pages source to **GitHub Actions**. The workflow does not publish `app.py`, local cache files, payment data, or other repository content.
+The [published website](https://georgevidat001-web.github.io/peak-cut-studio/) is deployed by the GitHub Actions workflow in `.github/workflows/pages.yml`. It packages only the static site files and deploys them when changes are pushed to `main` or the workflow is run manually. For another repository, set its Pages source to **GitHub Actions**. The workflow does not publish `app.py`, local cache files, payment data, or other repository content.
 
-This prepares the website deployment only. There is no live KCB checkout, Google Play or Apple purchase verification, or native store app in this project; do not enable paid clean exports until those integrations are implemented and tested.
+The site is installable as a Progressive Web App on supported browsers. Use **Install app** or the browser's install menu on Chrome/Edge for desktop or Android. On iPhone/iPad, open the site in Safari and choose **Share → Add to Home Screen**. This installs the website shell; exporting a video still requires an internet connection to its video host. It is not a native APK, IPA, or desktop installer and is not distributed through the app stores.
+
+The Pages deployment publishes the browser website only. There is no live KCB checkout, Google Play or Apple purchase verification, or native store app in this project; do not enable paid clean exports until those integrations are implemented and tested. No card details or payment credentials belong in this repository.
 
 ## Before a real product launch
 
@@ -29,4 +31,4 @@ This prepares the website deployment only. There is no live KCB checkout, Google
 - For Google Play and Apple App Store, create native app packages, developer accounts, signing/release setup, store listings, required privacy declarations, and review-ready assets.
 - Register a domain and configure production hosting, monitoring, and support before publishing the website.
 
-No platform-link downloading, app-store submission, production deployment, or subscription verification is included in this prototype.
+No platform-link downloading, app-store submission, KCB checkout, or subscription verification is included in this prototype.

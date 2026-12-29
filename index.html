@@ -6,8 +6,13 @@
     <meta name="description" content="Export a directly hosted video with a Peak Cut watermark. Subscriber exports will be watermark-free after purchase verification is connected." />
     <meta name="theme-color" content="#f8f8fb" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Peak Cut" />
     <title>Peak Cut Studio — Video export</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/peak-cut-192.png" />
+    <link rel="apple-touch-icon" href="./icons/peak-cut-192.png" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -17,8 +22,12 @@
           <span class="brand-mark" aria-hidden="true"><span></span></span>
           <span>Peak Cut <span class="brand-subtitle">STUDIO</span></span>
         </a>
-        <span class="demo-pill"><span></span>Browser export</span>
+        <div class="topbar-actions">
+          <span class="demo-pill"><span></span>Browser export</span>
+          <button class="install-button" id="install-button" type="button">Install app</button>
+        </div>
       </header>
+      <p class="install-status" id="install-status" role="status" aria-live="polite" hidden></p>
 
       <section class="screen create-screen" id="create-screen">
         <div class="hero">

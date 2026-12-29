@@ -31,7 +31,9 @@ jobs:
       - name: Package website files
         run: |
           mkdir -p _site
-          cp index.html styles.css app.js _site/
+          cp index.html styles.css app.js manifest.webmanifest service-worker.js _site/
+          mkdir -p _site/icons
+          cp icons/peak-cut-192.png icons/peak-cut-512.png _site/icons/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:

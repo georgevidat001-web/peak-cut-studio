@@ -11,16 +11,71 @@ const resultsScreen = document.querySelector("#results-screen");
 const video = document.querySelector("#video-preview");
 const sourceLabel = document.querySelector("#source-label");
 const exportStatus = document.querySelector("#export-status");
+const installButton = document.querySelector("#install-button");
+const installStatus = document.querySelector("#install-status");
 
 const MAX_VIDEO_SECONDS = 10 * 60;
 const MAX_OUTPUT_DIMENSION = 1920;
 const WATERMARK_TEXT = "PEAK CUT · FREE";
 
+let pendingInstallPrompt;
 let audioContext;
 let mediaAudioSource;
 let exportInProgress = false;
 let onVideoEnded;
 let onVideoPaused;
+
+const isAppleMobile =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone =
+  window.matchMedia("(display-mode: standalone)").matches ||
+  window.navigator.standalone === true;
+
+if (isStandalone) installButton.hidden = true;
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  pendingInstallPrompt = event;
+});
+
+installButton.addEventListener("click", async () => {
+  installStatus.hidden = false;
+
+  if (pendingInstallPrompt) {
+    const installPrompt = pendingInstallPrompt;
+    pendingInstallPrompt = null;
+    try {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      installStatus.textContent =
+        outcome === "accepted"
+          ? "Peak Cut Studio was installed."
+          : "Installation was canceled. You can install it later from your browser menu.";
+    } catch (installError) {
+      installStatus.textContent = `Installation failed: ${installError.message}`;
+    }
+    return;
+  }
+
+  installStatus.textContent = isAppleMobile
+    ? "On iPhone or iPad, open this page in Safari, tap Share, then choose Add to Home Screen."
+    : "In Chrome or Edge, open the browser menu and choose Install Peak Cut Studio. On Android, choose Install app or Add to Home screen.";
+});
+
+window.addEventListener("appinstalled", () => {
+  installButton.hidden = true;
+  installStatus.hidden = false;
+  installStatus.textContent = "Peak Cut Studio is installed.";
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch((registrationError) => {
+      console.error("Peak Cut offline support could not be enabled.", registrationError);
+    });
+  });
+}
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();

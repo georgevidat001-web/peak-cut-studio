@@ -9,6 +9,10 @@ STATIC_FILES = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+    "/service-worker.js": ("service-worker.js", "text/javascript; charset=utf-8"),
+    "/icons/peak-cut-192.png": ("icons/peak-cut-192.png", "image/png"),
+    "/icons/peak-cut-512.png": ("icons/peak-cut-512.png", "image/png"),
 }
 
 
