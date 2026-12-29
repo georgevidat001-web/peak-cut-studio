@@ -43,7 +43,9 @@ Until Supabase is configured, all required migrations are applied, and the accou
 
 ## Before a real product launch
 
-This repository is not ready for store submission yet: it has no signed Android App Bundle or iOS archive, no store accounts connected, no live backend, and no finalized privacy policy or support contact.
+This repository is not ready for store submission yet: it has no signed Android App Bundle or iOS archive, no live backend, and no finalized privacy policy or support process. The owner has a Google Play Console account, but no Play submission integration is available in this workspace.
+
+`STORE_SUBMISSION_DRAFT.md` contains proposed Google Play listing copy and a review checklist. It is not a final privacy policy or Data safety declaration and must not be submitted as-is.
 
 - Add native iOS/Android purchase flows and server-side Apple/Google receipt verification before enabling no-watermark subscriber exports. The Pro export is intentionally locked in this build.
 - Add user accounts, subscription management, privacy disclosures, terms, and support before offering paid plans.
