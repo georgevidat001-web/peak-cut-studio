@@ -1,4 +1,4 @@
-const CACHE_NAME = "peak-cut-shell-v14";
+const CACHE_NAME = "peak-cut-shell-v16";
 const APP_SHELL = [
   "./",
   "./index.html",

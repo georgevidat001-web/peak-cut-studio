@@ -7,6 +7,7 @@ const state = {
   activeProfile: null,
   activeChannel: null,
   feedMode: "public",
+  feedPreferences: { more: [], less: [] },
   view: "discover",
   studioVisibility: null,
   feedRequestId: 0,
@@ -32,6 +33,7 @@ const supabaseScript = {
   src: "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js",
   integrity: "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p",
 };
+const FEED_COMMON_WORDS = new Set(["and", "are", "for", "from", "have", "into", "the", "this", "that", "with", "you", "your", "video", "edit", "peak", "cut"]);
 
 const navButtons = {
   studio: $("#nav-studio"),
@@ -142,6 +144,7 @@ async function setSignedOutUi() {
   state.activeCreatorProfile = null;
   state.user = null;
   state.profile = null;
+  loadFeedPreferences();
   state.feedMode = "public";
   updateFeedButtons("public");
   $("#account-button").textContent = "Sign in";
@@ -186,6 +189,7 @@ async function setSignedInUi(user) {
   }
   state.user = user;
   state.profile = null;
+  loadFeedPreferences();
   $("#auth-forms").hidden = true;
   $("#account-details").hidden = false;
   $("#video-post-form").hidden = true;
@@ -282,6 +286,108 @@ function setFeedEmpty(message) {
   feed.replaceChildren(makeEmptyState(message));
 }
 
+function getFeedPreferencesKey() {
+  return `peak-cut-feed-preferences-v1:${state.user?.id || "visitor"}`;
+}
+
+function getFeedPreferenceTerms(video) {
+  const words = `${video.title || ""} ${video.caption || ""}`.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+  return [...new Set(words.filter((word) => !FEED_COMMON_WORDS.has(word)))].slice(0, 5);
+}
+
+function getFeedPreferenceScore(video) {
+  const terms = new Set(getFeedPreferenceTerms(video));
+  const scoreFor = (preferences) => preferences.reduce((score, preference) => {
+    const creatorMatch = preference.creatorId && preference.creatorId === video.creator_id;
+    const sharedTerms = preference.terms.filter((term) => terms.has(term)).length;
+    return score + (creatorMatch ? 5 : 0) + sharedTerms;
+  }, 0);
+  return scoreFor(state.feedPreferences.more) - scoreFor(state.feedPreferences.less);
+}
+
+function updateFeedPreferenceSummary() {
+  const preferences = state.feedPreferences;
+  const count = preferences.more.length + preferences.less.length;
+  $("#feed-preferences-summary").textContent = count
+    ? `More signals: ${preferences.more.length} · less signals: ${preferences.less.length}`
+    : "No choices yet. Adjust the feed from any post.";
+  $("#reset-feed-preferences").disabled = count === 0;
+}
+
+function loadFeedPreferences() {
+  try {
+    const raw = window.localStorage.getItem(getFeedPreferencesKey());
+    const saved = raw ? JSON.parse(raw) : {};
+    const cleanList = (items) => (Array.isArray(items) ? items : [])
+      .slice(0, 20)
+      .filter((item) => item && typeof item === "object")
+      .map((item) => ({
+        creatorId: typeof item.creatorId === "string" ? item.creatorId : null,
+        terms: Array.isArray(item.terms)
+          ? item.terms.filter((term) => typeof term === "string" && /^[\p{L}\p{N}]{3,30}$/u.test(term)).slice(0, 5)
+          : [],
+      }))
+      .filter((item) => item.creatorId || item.terms.length);
+    state.feedPreferences = {
+      more: cleanList(saved.more),
+      less: cleanList(saved.less),
+    };
+    setStatus($("#feed-preferences-status"), "");
+  } catch (error) {
+    state.feedPreferences = { more: [], less: [] };
+    console.error("Feed preferences could not be loaded.", error);
+    setStatus($("#feed-preferences-status"), `Could not load your feed choices: ${error.message}`, true);
+  }
+  updateFeedPreferenceSummary();
+}
+
+function saveFeedPreference(video, direction) {
+  const preference = {
+    creatorId: video.creator_id || null,
+    terms: getFeedPreferenceTerms(video),
+  };
+  if (!preference.creatorId && !preference.terms.length) {
+    setStatus($("#feed-preferences-status"), "This post does not have enough information to tune your feed.", true);
+    return;
+  }
+
+  const signature = JSON.stringify([preference.creatorId, preference.terms]);
+  const next = {
+    more: state.feedPreferences.more.filter((item) => JSON.stringify([item.creatorId, item.terms]) !== signature),
+    less: state.feedPreferences.less.filter((item) => JSON.stringify([item.creatorId, item.terms]) !== signature),
+  };
+  next[direction] = [preference, ...next[direction]].slice(0, 20);
+  try {
+    window.localStorage.setItem(getFeedPreferencesKey(), JSON.stringify(next));
+  } catch (error) {
+    console.error("Feed preferences could not be saved.", error);
+    setStatus($("#feed-preferences-status"), `Could not save your feed choice: ${error.message}`, true);
+    return;
+  }
+
+  state.feedPreferences = next;
+  updateFeedPreferenceSummary();
+  setStatus(
+    $("#feed-preferences-status"),
+    direction === "more" ? "More like this will move higher in your feed." : "Less like this will move lower in your feed.",
+  );
+  void loadFeed(state.feedMode);
+}
+
+function resetFeedPreferences() {
+  try {
+    window.localStorage.removeItem(getFeedPreferencesKey());
+  } catch (error) {
+    console.error("Feed preferences could not be reset.", error);
+    setStatus($("#feed-preferences-status"), `Could not reset your feed choices: ${error.message}`, true);
+    return;
+  }
+  state.feedPreferences = { more: [], less: [] };
+  updateFeedPreferenceSummary();
+  setStatus($("#feed-preferences-status"), "Your feed choices have been reset.");
+  void loadFeed(state.feedMode);
+}
+
 async function loadFeed(mode = state.feedMode) {
   state.feedMode = mode;
   const requestId = ++state.feedRequestId;
@@ -335,7 +441,11 @@ async function loadFeed(mode = state.feedMode) {
       return;
     }
 
-    const videoIds = videos.map((item) => item.id);
+    const orderedVideos = videos
+      .map((video, index) => ({ video, index, score: getFeedPreferenceScore(video) }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map(({ video }) => video);
+    const videoIds = orderedVideos.map((item) => item.id);
     const likedIds = new Set();
     const followingIds = new Set();
     if (state.user) {
@@ -350,7 +460,7 @@ async function loadFeed(mode = state.feedMode) {
       followsResult.data.forEach((follow) => followingIds.add(follow.following_id));
     }
 
-    const resolved = await Promise.all(videos.map(async (item) => {
+    const resolved = await Promise.all(orderedVideos.map(async (item) => {
       const { data, error: urlError } = await state.client.storage.from("videos").createSignedUrl(item.storage_path, 3600);
       return { item, url: data && data.signedUrl, error: urlError };
     }));
@@ -463,6 +573,13 @@ function createVideoCard(video, signedUrl, liked, following) {
     privateLabel.className = "video-card-count";
     privateLabel.textContent = "Private to you";
     actions.append(privateLabel);
+  }
+
+  if (video.visibility === "public") {
+    actions.append(
+      makeButton("More like this", "feed-choice-button", () => saveFeedPreference(video, "more")),
+      makeButton("Less like this", "feed-choice-button", () => saveFeedPreference(video, "less")),
+    );
   }
 
   if (state.user && video.creator_id !== state.user.id) {
@@ -1674,6 +1791,7 @@ function bindEvents() {
     if (event.key === "Enter") searchCreators(event);
   });
   $("#creator-profile-follow").addEventListener("click", toggleCreatorFollow);
+  $("#reset-feed-preferences").addEventListener("click", resetFeedPreferences);
   $("#creator-profile-message").addEventListener("click", () => {
     const profile = state.activeCreatorProfile;
     if (!profile) return;
@@ -1939,6 +2057,7 @@ async function initialize() {
 }
 
 bindEvents();
+loadFeedPreferences();
 updateFeedButtons("public");
 showAuthMode("sign-in");
 initialize();
