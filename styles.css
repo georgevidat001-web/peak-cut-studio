@@ -568,6 +568,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .live-privacy-option { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 10px; line-height: 1.45; }
 .live-privacy-option input { margin-top: 1px; accent-color: #1d9bf0; }
 .live-status { min-height: 18px; margin: 10px 0 0; color: var(--muted); font-size: 11px; }
+.live-status:empty { display: none; }
 .live-stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 12px; }
 .live-host-panel, .live-viewer-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #17151c; }
 .live-host-panel video, .live-viewer-panel video { display: block; width: 100%; max-height: 440px; aspect-ratio: 16 / 9; background: #17151c; object-fit: contain; }
@@ -751,10 +752,24 @@ body {
 }
 
 .nav-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 9px 10px;
   border-radius: 8px;
   color: #555;
   font-size: 12px;
+}
+
+.nav-home-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
 .nav-button.is-active {
@@ -1244,39 +1259,37 @@ body {
 }
 
 .live-launch-button {
-  width: 82px;
-  margin: 0 0 14px;
-  padding: 0;
+  width: 42px;
+  height: 38px;
+  flex: 0 0 42px;
+  margin: 0;
+  padding: 2px 0;
   display: grid;
   justify-items: center;
-  gap: 5px;
+  align-content: center;
+  gap: 1px;
   border: 0;
   color: #ed4956;
   background: transparent;
   font: inherit;
+  border-radius: 8px;
+}
+
+.live-launch-button:hover {
+  background: #f3f3f3;
 }
 
 .live-launch-camera {
-  width: 64px;
-  height: 64px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
-  border: 2px solid #d9469e;
-  border-radius: 50%;
-  color: #fff;
-  background: linear-gradient(135deg, #833ab4, #fd1d1d 56%, #fcb045);
-  box-shadow: 0 2px 8px rgba(131, 58, 180, .2);
-  transition: transform .16s ease, box-shadow .16s ease;
-}
-
-.live-launch-button:hover .live-launch-camera {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 14px rgba(131, 58, 180, .3);
+  color: #262626;
 }
 
 .live-launch-camera svg {
-  width: 27px;
-  height: 27px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -1286,13 +1299,42 @@ body {
 
 .live-launch-label {
   color: #ed4956;
-  font-size: 11px;
+  font-size: 8px;
+  line-height: 1;
   font-weight: 750;
 }
 
 .live-discovery-panel {
   width: 100%;
   margin: 0 0 18px;
+}
+
+.live-mode-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.live-mode-button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #dbdbdb;
+  border-radius: 8px;
+  color: #262626;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.live-mode-button[aria-pressed="true"] {
+  border-color: #262626;
+  color: #fff;
+  background: #262626;
+}
+
+.live-mode-panel {
+  margin-top: 8px;
 }
 
 .live-search {

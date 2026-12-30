@@ -36,7 +36,16 @@
         <div class="topbar-actions">
           <nav class="site-nav" aria-label="Main navigation">
             <div class="nav-tabs" role="group" aria-label="App sections">
-              <button class="nav-button is-active" id="nav-discover" type="button" aria-current="page">Home</button>
+              <button class="nav-button is-active" id="nav-discover" type="button" aria-current="page">
+                <svg class="nav-home-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"></path></svg>
+                <span>Home</span>
+              </button>
+              <button class="live-launch-button" id="live-launch-button" type="button" aria-controls="live-discovery-panel" aria-expanded="false">
+                <span class="live-launch-camera" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M4 7.5h3l1.7-2h5.6l1.7 2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"></path><circle cx="11.5" cy="13.5" r="3.5"></circle></svg>
+                </span>
+                <span class="live-launch-label">Go live</span>
+              </button>
               <button class="nav-button" id="nav-studio" type="button">Create</button>
               <button class="nav-button" id="nav-messages" type="button">Messages</button>
             </div>
@@ -148,26 +157,36 @@
         <p class="backend-status" id="backend-status" role="status" aria-live="polite">Community accounts are not connected yet.</p>
         <div class="community-layout">
           <div class="feed-column">
-            <button class="live-launch-button" id="live-launch-button" type="button" aria-controls="live-discovery-panel" aria-expanded="false">
-              <span class="live-launch-camera" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M4 7.5h3l1.7-2h5.6l1.7 2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"></path><circle cx="11.5" cy="13.5" r="3.5"></circle></svg>
-              </span>
-              <span class="live-launch-label">Go live</span>
-            </button>
             <section class="live-section live-discovery-panel" id="live-discovery-panel" aria-labelledby="live-heading" hidden>
-              <div class="live-heading">
-                <div>
-                  <p class="eyebrow">LIVE VIDEO</p>
-                  <h2 id="live-heading">Find a live stream</h2>
-                  <p>Search by creator or stream title. Direct streams may reveal network addresses; device GPS is not used.</p>
-                </div>
-                <div class="live-search">
-                  <label class="sr-only" for="live-search-input">Search live streams by title or creator</label>
-                  <div class="live-search-field">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.2 4.2"></path></svg>
-                    <input id="live-search-input" type="search" placeholder="Search live streams" autocomplete="off" />
+              <div class="live-mode-options" role="group" aria-label="Live video options">
+                <button class="live-mode-button" id="live-watch-option" type="button" aria-controls="live-watch-panel" aria-pressed="false">Watch live</button>
+                <button class="live-mode-button" id="live-host-option" type="button" aria-controls="live-host-setup" aria-pressed="false">Go live</button>
+              </div>
+              <div class="live-mode-panel" id="live-watch-panel" hidden>
+                <div class="live-heading">
+                  <div>
+                    <p class="eyebrow">LIVE VIDEO</p>
+                    <h2 id="live-heading">Watch live</h2>
+                    <p>Search by creator or stream title. Direct streams may reveal network addresses; device GPS is not used.</p>
                   </div>
-                  <p class="live-search-status" id="live-search-status" role="status" aria-live="polite"></p>
+                  <div class="live-search">
+                    <label class="sr-only" for="live-search-input">Search live streams by title or creator</label>
+                    <div class="live-search-field">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.2 4.2"></path></svg>
+                      <input id="live-search-input" type="search" placeholder="Search live streams" autocomplete="off" />
+                    </div>
+                    <p class="live-search-status" id="live-search-status" role="status" aria-live="polite"></p>
+                  </div>
+                </div>
+                <div class="live-room-grid" id="live-room-list"></div>
+              </div>
+              <div class="live-mode-panel" id="live-host-setup" hidden>
+                <div class="live-heading">
+                  <div>
+                    <p class="eyebrow">LIVE VIDEO</p>
+                    <h2>Go live</h2>
+                    <p>Start a broadcast for your followers and community.</p>
+                  </div>
                 </div>
                 <p class="live-auth-hint" id="live-auth-hint">Sign in to start your own broadcast.</p>
                 <form class="live-start-form" id="live-start-form" hidden>
@@ -178,11 +197,11 @@
                   </div>
                 </form>
               </div>
-              <label class="live-privacy-option">
+              <label class="live-privacy-option" id="live-privacy-option" hidden>
                 <input id="live-privacy-consent" type="checkbox" />
                 I understand live participants may learn my network address through this direct connection.
               </label>
-              <p class="live-status" id="live-status" role="status" aria-live="polite"></p>
+              <p class="live-status" id="live-status" role="status" aria-live="polite" hidden></p>
               <div class="live-stage" id="live-stage" hidden>
                 <section class="live-host-panel" id="live-host-panel" aria-label="Your live broadcast" hidden>
                   <video id="host-live-preview" autoplay muted playsinline aria-label="Your camera preview"></video>
@@ -205,7 +224,6 @@
                   </div>
                 </section>
               </div>
-              <div class="live-room-grid" id="live-room-list"></div>
             </section>
             <div class="feed-toolbar" role="group" aria-label="Choose feed">
               <button class="filter-button is-active" id="feed-public" type="button" aria-pressed="true">For you</button>

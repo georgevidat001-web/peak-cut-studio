@@ -943,6 +943,24 @@ function toggleLiveDiscovery() {
   panel.hidden = !open;
   $("#live-launch-button").setAttribute("aria-expanded", String(open));
   if (open) {
+    selectLiveMode(null);
+    setStatus($("#live-status"), "");
+    window.requestAnimationFrame(() => $("#live-watch-option").focus());
+  } else {
+    selectLiveMode(null);
+  }
+}
+
+function selectLiveMode(mode) {
+  const watching = mode === "watch";
+  const hosting = mode === "host";
+  $("#live-watch-panel").hidden = !watching;
+  $("#live-host-setup").hidden = !hosting;
+  $("#live-privacy-option").hidden = !watching && !hosting;
+  $("#live-watch-option").setAttribute("aria-pressed", String(watching));
+  $("#live-host-option").setAttribute("aria-pressed", String(hosting));
+
+  if (watching) {
     void loadLiveRooms();
     window.requestAnimationFrame(() => $("#live-search-input").focus());
   }
@@ -1816,6 +1834,8 @@ function bindEvents() {
 
   $("#account-button").addEventListener("click", () => toggleAccountPanel());
   $("#live-launch-button").addEventListener("click", toggleLiveDiscovery);
+  $("#live-watch-option").addEventListener("click", () => selectLiveMode("watch"));
+  $("#live-host-option").addEventListener("click", () => selectLiveMode("host"));
   $("#live-search-input").addEventListener("input", filterLiveRooms);
   $("#creator-search-submit").addEventListener("click", searchCreators);
   $("#creator-search-input").addEventListener("keydown", (event) => {
