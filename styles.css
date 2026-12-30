@@ -1242,3 +1242,142 @@ body {
   color: #262626;
   background: #f5f5f5;
 }
+
+.live-launch-button {
+  width: 82px;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  border: 0;
+  color: #ed4956;
+  background: transparent;
+  font: inherit;
+}
+
+.live-launch-camera {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #d9469e;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, #833ab4, #fd1d1d 56%, #fcb045);
+  box-shadow: 0 2px 8px rgba(131, 58, 180, .2);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+
+.live-launch-button:hover .live-launch-camera {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 14px rgba(131, 58, 180, .3);
+}
+
+.live-launch-camera svg {
+  width: 27px;
+  height: 27px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.live-launch-label {
+  color: #ed4956;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.live-discovery-panel {
+  width: 100%;
+  margin: 0 0 18px;
+}
+
+.live-search {
+  width: 100%;
+}
+
+.live-search-field {
+  min-height: 42px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #dbdbdb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.live-search-field:focus-within {
+  border-color: #a8a8a8;
+  background: #fff;
+}
+
+.live-search-field svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: #737373;
+  stroke-width: 1.8;
+}
+
+.live-search-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 0;
+  outline: 0;
+  color: #262626;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+}
+
+.live-search-status {
+  min-height: 0;
+  margin: 6px 0 0;
+  color: #737373;
+  font-size: 10px;
+}
+
+.live-auth-hint {
+  margin: 0;
+  color: #737373;
+  font-size: 11px;
+}
+
+.live-discovery-panel .live-start-row {
+  align-items: stretch;
+  flex-direction: row;
+}
+
+.live-discovery-panel .live-start-row input {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid #dbdbdb;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.live-discovery-panel .live-start-row .primary-button {
+  width: auto;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #0095f6;
+  box-shadow: none;
+  font-size: 11px;
+}
+
+@media (max-width: 520px) {
+  .live-discovery-panel .live-start-row {
+    flex-direction: column;
+  }
+  .live-discovery-panel .live-start-row .primary-button {
+    width: 100%;
+  }
+}

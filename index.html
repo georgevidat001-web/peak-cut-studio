@@ -148,6 +148,65 @@
         <p class="backend-status" id="backend-status" role="status" aria-live="polite">Community accounts are not connected yet.</p>
         <div class="community-layout">
           <div class="feed-column">
+            <button class="live-launch-button" id="live-launch-button" type="button" aria-controls="live-discovery-panel" aria-expanded="false">
+              <span class="live-launch-camera" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 7.5h3l1.7-2h5.6l1.7 2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"></path><circle cx="11.5" cy="13.5" r="3.5"></circle></svg>
+              </span>
+              <span class="live-launch-label">Go live</span>
+            </button>
+            <section class="live-section live-discovery-panel" id="live-discovery-panel" aria-labelledby="live-heading" hidden>
+              <div class="live-heading">
+                <div>
+                  <p class="eyebrow">LIVE VIDEO</p>
+                  <h2 id="live-heading">Find a live stream</h2>
+                  <p>Search by creator or stream title. Direct streams may reveal network addresses; device GPS is not used.</p>
+                </div>
+                <div class="live-search">
+                  <label class="sr-only" for="live-search-input">Search live streams by title or creator</label>
+                  <div class="live-search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.2 4.2"></path></svg>
+                    <input id="live-search-input" type="search" placeholder="Search live streams" autocomplete="off" />
+                  </div>
+                  <p class="live-search-status" id="live-search-status" role="status" aria-live="polite"></p>
+                </div>
+                <p class="live-auth-hint" id="live-auth-hint">Sign in to start your own broadcast.</p>
+                <form class="live-start-form" id="live-start-form" hidden>
+                  <label for="live-title">Stream title</label>
+                  <div class="live-start-row">
+                    <input id="live-title" name="title" type="text" maxlength="100" placeholder="What are you sharing?" required />
+                    <button class="primary-button" id="start-live-button" type="submit">Start broadcast</button>
+                  </div>
+                </form>
+              </div>
+              <label class="live-privacy-option">
+                <input id="live-privacy-consent" type="checkbox" />
+                I understand live participants may learn my network address through this direct connection.
+              </label>
+              <p class="live-status" id="live-status" role="status" aria-live="polite"></p>
+              <div class="live-stage" id="live-stage" hidden>
+                <section class="live-host-panel" id="live-host-panel" aria-label="Your live broadcast" hidden>
+                  <video id="host-live-preview" autoplay muted playsinline aria-label="Your camera preview"></video>
+                  <div class="live-panel-footer">
+                    <div>
+                      <strong>You are live</strong>
+                      <span id="host-live-title"></span>
+                    </div>
+                    <button class="quiet-button" id="end-live-button" type="button">End live</button>
+                  </div>
+                </section>
+                <section class="live-viewer-panel" id="live-viewer-panel" aria-label="Live broadcast" hidden>
+                  <video id="viewer-live-video" autoplay playsinline controls aria-label="Live video"></video>
+                  <div class="live-panel-footer">
+                    <div>
+                      <strong id="viewer-live-title"></strong>
+                      <span id="viewer-live-creator"></span>
+                    </div>
+                    <button class="quiet-button" id="leave-live-button" type="button">Leave stream</button>
+                  </div>
+                </section>
+              </div>
+              <div class="live-room-grid" id="live-room-list"></div>
+            </section>
             <div class="feed-toolbar" role="group" aria-label="Choose feed">
               <button class="filter-button is-active" id="feed-public" type="button" aria-pressed="true">For you</button>
               <button class="filter-button" id="feed-following" type="button" aria-pressed="false" disabled>Following</button>
@@ -184,50 +243,6 @@
                 <button class="primary-button" id="post-submit" type="submit">Share video</button>
               </form>
               <p class="form-status" id="post-status" role="status" aria-live="polite"></p>
-            </section>
-            <section class="live-section" aria-labelledby="live-heading">
-              <div class="live-heading">
-                <div>
-                  <p class="eyebrow">LIVE VIDEO</p>
-                  <h2 id="live-heading">Go live</h2>
-                  <p>Direct streams may reveal your network address to participants. Device GPS is not used.</p>
-                </div>
-                <form class="live-start-form" id="live-start-form" hidden>
-                  <label for="live-title">Stream title</label>
-                  <div class="live-start-row">
-                    <input id="live-title" name="title" type="text" maxlength="100" placeholder="What are you sharing?" required />
-                    <button class="primary-button" id="start-live-button" type="submit">Go live</button>
-                  </div>
-                </form>
-              </div>
-              <label class="live-privacy-option">
-                <input id="live-privacy-consent" type="checkbox" />
-                I understand live participants may learn my network address through this direct connection.
-              </label>
-              <p class="live-status" id="live-status" role="status" aria-live="polite"></p>
-              <div class="live-stage" id="live-stage" hidden>
-                <section class="live-host-panel" id="live-host-panel" aria-label="Your live broadcast" hidden>
-                  <video id="host-live-preview" autoplay muted playsinline aria-label="Your camera preview"></video>
-                  <div class="live-panel-footer">
-                    <div>
-                      <strong>You are live</strong>
-                      <span id="host-live-title"></span>
-                    </div>
-                    <button class="quiet-button" id="end-live-button" type="button">End live</button>
-                  </div>
-                </section>
-                <section class="live-viewer-panel" id="live-viewer-panel" aria-label="Live broadcast" hidden>
-                  <video id="viewer-live-video" autoplay playsinline controls aria-label="Live video"></video>
-                  <div class="live-panel-footer">
-                    <div>
-                      <strong id="viewer-live-title"></strong>
-                      <span id="viewer-live-creator"></span>
-                    </div>
-                    <button class="quiet-button" id="leave-live-button" type="button">Leave stream</button>
-                  </div>
-                </section>
-              </div>
-              <div class="live-room-grid" id="live-room-list"></div>
             </section>
           </aside>
         </div>

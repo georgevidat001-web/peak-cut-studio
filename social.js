@@ -150,6 +150,7 @@ async function setSignedOutUi() {
   $("#account-button").textContent = "Sign in";
   $("#creator-profile-dialog").close();
   $("#live-start-form").hidden = true;
+  $("#live-auth-hint").hidden = false;
   setAuthFormsEnabled(true);
   $("#auth-forms").hidden = false;
   $("#account-details").hidden = true;
@@ -189,6 +190,7 @@ async function setSignedInUi(user) {
   }
   state.user = user;
   state.profile = null;
+  $("#live-auth-hint").hidden = true;
   loadFeedPreferences();
   $("#auth-forms").hidden = true;
   $("#account-details").hidden = false;
@@ -935,8 +937,33 @@ async function closeStaleHostRooms(userId) {
   if (signalsResult.error) throw signalsResult.error;
 }
 
+function toggleLiveDiscovery() {
+  const panel = $("#live-discovery-panel");
+  const open = panel.hidden;
+  panel.hidden = !open;
+  $("#live-launch-button").setAttribute("aria-expanded", String(open));
+  if (open) {
+    void loadLiveRooms();
+    window.requestAnimationFrame(() => $("#live-search-input").focus());
+  }
+}
+
+function filterLiveRooms() {
+  const query = $("#live-search-input").value.trim().toLocaleLowerCase();
+  const cards = [...$("#live-room-list").querySelectorAll(".live-room-card")];
+  let visibleCount = 0;
+  cards.forEach((card) => {
+    const matches = !query || card.dataset.search.includes(query);
+    card.hidden = !matches;
+    if (matches) visibleCount += 1;
+  });
+  const noMatches = query && cards.length > 0 && visibleCount === 0;
+  setStatus($("#live-search-status"), noMatches ? `No live streams match “${query}”.` : "");
+}
+
 async function loadLiveRooms() {
   const list = $("#live-room-list");
+  setStatus($("#live-search-status"), "");
   if (!state.client) {
     list.replaceChildren(makeEmptyState("Connect the community backend to see live rooms."));
     return;
@@ -970,6 +997,7 @@ async function loadLiveRooms() {
     visibleRooms.forEach((room) => {
       const card = document.createElement("article");
       card.className = "live-room-card";
+      card.dataset.search = `${room.title || ""} ${profile?.username || ""} ${profile?.display_name || ""}`.toLocaleLowerCase();
       const title = document.createElement("strong");
       title.textContent = room.title;
       const profile = profileMap.get(room.host_id);
@@ -986,6 +1014,7 @@ async function loadLiveRooms() {
       card.append(title, host, button);
       list.append(card);
     });
+    filterLiveRooms();
   } catch (error) {
     if (requestId !== liveState.roomRequestId) return;
     console.error("Live rooms could not be loaded.", error);
@@ -1786,6 +1815,8 @@ function bindEvents() {
   });
 
   $("#account-button").addEventListener("click", () => toggleAccountPanel());
+  $("#live-launch-button").addEventListener("click", toggleLiveDiscovery);
+  $("#live-search-input").addEventListener("input", filterLiveRooms);
   $("#creator-search-submit").addEventListener("click", searchCreators);
   $("#creator-search-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter") searchCreators(event);
