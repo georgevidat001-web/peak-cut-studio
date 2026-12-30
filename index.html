@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Create watermarked browser video exports, share public or private edits, follow creators, and connect through message requests." />
     <meta name="theme-color" content="#f8f8fb" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co stun:; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'self' https: blob:; base-uri 'self'; form-action 'self'; object-src 'none'" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Peak Cut" />
     <title>Peak Cut Studio — Create and share video</title>
@@ -149,9 +149,9 @@
         <section class="live-section" aria-labelledby="live-heading">
           <div class="live-heading">
             <div>
-              <p class="eyebrow">LIVE COMMUNITY</p>
-              <h2 id="live-heading">Live now</h2>
-              <p>Signed-in creators can broadcast using a peer-to-peer connection. Reliable group streaming requires a configured media relay.</p>
+              <p class="eyebrow">LIVE VIDEO</p>
+              <h2 id="live-heading">Live streams are paused</h2>
+              <p>Peak Cut does not request device GPS. Direct peer-to-peer streaming can expose network addresses, so live video stays disabled until a relay-only connection is configured.</p>
             </div>
             <form class="live-start-form" id="live-start-form" hidden>
               <label for="live-title">Stream title</label>
@@ -161,10 +161,6 @@
               </div>
             </form>
           </div>
-          <label class="live-privacy-option">
-            <input id="live-privacy-consent" type="checkbox" />
-            I understand other participants may learn my network address through this direct connection.
-          </label>
           <p class="live-status" id="live-status" role="status" aria-live="polite"></p>
           <div class="live-stage" id="live-stage" hidden>
             <section class="live-host-panel" id="live-host-panel" aria-label="Your live broadcast" hidden>

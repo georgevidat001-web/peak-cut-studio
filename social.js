@@ -28,6 +28,7 @@ const liveState = {
   processedSignals: new Set(),
   roomRequestId: 0,
 };
+const LIVE_STREAMING_ENABLED = false;
 
 const supabaseScript = {
   src: "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js",
@@ -224,7 +225,7 @@ async function setSignedInUi(user) {
   $("#feed-following").disabled = false;
   $("#feed-own").hidden = false;
   $("#message-request-form").hidden = false;
-  $("#live-start-form").hidden = false;
+  $("#live-start-form").hidden = !LIVE_STREAMING_ENABLED;
   $("#account-name").textContent = profile.display_name;
   setCreatorLabel($("#account-username"), `@${profile.username}`, profile);
   setCreatorLabel($("#account-button"), `@${profile.username}`, profile);
@@ -790,12 +791,6 @@ async function saveViewerPrivacySetting(event) {
   }
 }
 
-function requireLiveConsent() {
-  if ($("#live-privacy-consent").checked) return true;
-  setStatus($("#live-status"), "Review and accept the peer-to-peer network privacy notice before going live or joining.");
-  return false;
-}
-
 async function closeStaleHostRooms(userId) {
   const staleBefore = new Date(Date.now() - 75_000).toISOString();
   const { data: staleRooms, error } = await state.client.from("live_rooms")
@@ -817,6 +812,12 @@ async function closeStaleHostRooms(userId) {
 
 async function loadLiveRooms() {
   const list = $("#live-room-list");
+  if (!LIVE_STREAMING_ENABLED) {
+    list.replaceChildren(makeEmptyState(
+      "Live streams are paused until a relay-only connection is configured to prevent direct network-address exposure.",
+    ));
+    return;
+  }
   if (!state.client) {
     list.replaceChildren(makeEmptyState("Connect the community backend to see live rooms."));
     return;
@@ -874,12 +875,13 @@ async function loadLiveRooms() {
 }
 
 function createLivePeerConnection() {
+  if (!LIVE_STREAMING_ENABLED) {
+    throw new Error("Live streams are paused until a privacy-preserving relay is configured.");
+  }
   if (!("RTCPeerConnection" in window)) {
     throw new Error("This browser does not support WebRTC live video.");
   }
-  return new RTCPeerConnection({
-    iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-  });
+  throw new Error("Live streams require a configured TURN relay.");
 }
 
 async function sendLiveSignal(roomId, recipientId, kind, payload = {}) {
@@ -1043,12 +1045,15 @@ async function loadPendingViewerSignals() {
 
 async function startLiveBroadcast(event) {
   event.preventDefault();
+  if (!LIVE_STREAMING_ENABLED) {
+    setStatus($("#live-status"), "Live streams are paused until a relay-only connection is configured to prevent network-address exposure.");
+    return;
+  }
   if (!state.user || !state.profile) {
     toggleAccountPanel(true);
     setStatus($("#auth-status"), "Sign in to start a live broadcast.");
     return;
   }
-  if (!requireLiveConsent()) return;
   if (!navigator.mediaDevices?.getUserMedia) {
     setStatus($("#live-status"), "Camera and microphone access are not supported by this browser.", true);
     return;
@@ -1124,12 +1129,15 @@ async function startLiveBroadcast(event) {
 }
 
 async function joinLiveRoom(roomSummary, hostSummary) {
+  if (!LIVE_STREAMING_ENABLED) {
+    setStatus($("#live-status"), "Live streams are paused until a relay-only connection is configured to prevent network-address exposure.");
+    return;
+  }
   if (!state.user || !state.profile) {
     toggleAccountPanel(true);
     setStatus($("#auth-status"), "Sign in to watch live broadcasts.");
     return;
   }
-  if (!requireLiveConsent()) return;
   if (liveState.hostRoom || liveState.viewer) {
     setStatus($("#live-status"), "Leave your current live session before joining another.", true);
     return;
@@ -1254,7 +1262,7 @@ async function stopLiveSession(endHostRoom) {
   $("#live-stage").hidden = true;
   $("#live-host-panel").hidden = true;
   $("#live-viewer-panel").hidden = true;
-  $("#live-start-form").hidden = !state.user;
+  $("#live-start-form").hidden = !state.user || !LIVE_STREAMING_ENABLED;
 
   if (hostRoom && endHostRoom && state.client && state.user) {
     try {
@@ -1898,9 +1906,11 @@ async function initialize() {
     state.client = sdk.createClient(projectUrl.href.replace(/\/$/, ""), config.supabaseKey, {
       auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
     });
-    liveState.roomRefreshTimer = window.setInterval(() => {
-      if (state.view === "discover") void loadLiveRooms();
-    }, 30_000);
+    if (LIVE_STREAMING_ENABLED) {
+      liveState.roomRefreshTimer = window.setInterval(() => {
+        if (state.view === "discover") void loadLiveRooms();
+      }, 30_000);
+    }
     setAuthFormsEnabled(true);
     state.client.auth.onAuthStateChange((_event, session) => {
       window.setTimeout(() => {
